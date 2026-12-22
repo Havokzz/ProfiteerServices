@@ -1,0 +1,174 @@
+-- Profiteer Services: professions and the word lists the matcher uses.
+-- Everything is matched as whole words, lower case, with punctuation removed. No typo matching:
+-- a word is either on a list or it isn't.
+
+local _, ns = ...
+
+---------------------------------------------------------------------------
+-- Professions
+--   key      used in saved variables
+--   skill    the game's skill line ID (GetProfessionInfo, GetBaseProfessionInfo().professionID)
+--   noun     what a row says for a request that names no item ("Enchanter wanted")
+--   words    count anywhere in the line
+--   askWords count only straight after an asking word ("LF BS", "need a cook", "any enchants?"),
+--            because on their own they turn up in normal chat
+---------------------------------------------------------------------------
+ns.PROFS = {
+  { key = "enchanting", name = "Enchanting", skill = 333, noun = "Enchanter",
+    icon = "Interface\\Icons\\Trade_Engraving",
+    words = { "enchanter", "enchanters", "enchanting", "ench", "chanter", "chanters", "enchant", "enchants" },
+    askWords = {} },
+  { key = "blacksmithing", name = "Blacksmithing", skill = 164, noun = "Blacksmith",
+    icon = "Interface\\Icons\\Trade_BlackSmithing",
+    words = { "blacksmith", "blacksmiths", "blacksmithing", "armorsmith", "weaponsmith" },
+    askWords = { "bs", "smith" } },
+  { key = "leatherworking", name = "Leatherworking", skill = 165, noun = "Leatherworker",
+    icon = "Interface\\Icons\\Trade_LeatherWorking",
+    words = { "leatherworker", "leatherworkers", "leatherworking", "lw" },
+    askWords = {} },
+  { key = "tailoring", name = "Tailoring", skill = 197, noun = "Tailor",
+    icon = "Interface\\Icons\\Trade_Tailoring",
+    words = { "tailor", "tailors", "tailoring" },
+    askWords = {} },
+  { key = "alchemy", name = "Alchemy", skill = 171, noun = "Alchemist",
+    icon = "Interface\\Icons\\Trade_Alchemy",
+    words = { "alchemist", "alchemists", "alchemy", "alch" },
+    askWords = { "transmute", "transmutes", "xmute" } },
+  { key = "engineering", name = "Engineering", skill = 202, noun = "Engineer",
+    icon = "Interface\\Icons\\Trade_Engineering",
+    words = { "engineer", "engineers", "engineering", "engi" },
+    askWords = {} },
+  { key = "jewelcrafting", name = "Jewelcrafting", skill = 755, noun = "Jewelcrafter",
+    icon = "Interface\\Icons\\INV_Misc_Gem_01",
+    words = { "jewelcrafter", "jewelcrafters", "jewelcrafting", "jc" },
+    askWords = {} },
+  { key = "inscription", name = "Inscription", skill = 773, noun = "Scribe",
+    icon = "Interface\\Icons\\INV_Inscription_Tradeskill01",
+    words = { "scribe", "inscription" },
+    askWords = {} },
+  { key = "cooking", name = "Cooking", skill = 185, noun = "Cook",
+    icon = "Interface\\Icons\\INV_Misc_Food_15",
+    words = {},
+    askWords = { "cook", "cooking" } },
+}
+
+ns.PROF_BY_KEY, ns.PROF_BY_SKILL, ns.PROF_BY_NAME = {}, {}, {}
+for _, p in ipairs(ns.PROFS) do
+  ns.PROF_BY_KEY[p.key] = p
+  ns.PROF_BY_SKILL[p.skill] = p
+  ns.PROF_BY_NAME[p.name:lower()] = p
+end
+
+-- Secondary professions: Forever's GetProfessions leaves their places empty, so they're found in the
+-- skills list instead, and never forgotten just because GetProfessions doesn't list them.
+ns.SECONDARY = { cooking = true }
+
+---------------------------------------------------------------------------
+-- Asking
+---------------------------------------------------------------------------
+-- One of these makes a line a request. "any", "can", "who" and a lone "?" don't: they're in half of
+-- all chat. ("any" still counts straight before a profession word: "any LW?")
+ns.ASK_WORDS = { "lf", "wtb", "need", "needs", "needed", "needing", "anyone", "anybody", "someone",
+                 "somebody", "buying" }
+-- words that can sit between "any" and the profession: "any 300 tailors on?", "any good lvl 300 enchanters?"
+ns.ANY_FILLER = { good = true, max = true, maxed = true, lvl = true, level = true, skilled = true, skill = true,
+                  online = true, friendly = true, kind = true }
+ns.ASK_PHRASES = { "looking for", "lookin for", "who can" }
+
+---------------------------------------------------------------------------
+-- Lines that are never orders
+---------------------------------------------------------------------------
+-- crafters advertising
+ns.SELL_WORDS = { "wts", "wtt", "lfw", "selling", "sell", "sells", "offering" }
+ns.SELL_PHRASES = { "i can make", "i can craft", "i can do", "i make", "i craft", "can do any", "my services",
+                    "taking orders", "tips appreciated", "tips welcome", "tip appreciated", "for tips", "for free",
+                    "free enchants", "free enchant", "free crafts", "free crafting", "looking for work",
+                    "lf work" }
+-- someone offering, looked for in the raw text so "anyone? need a tailor" isn't one: "anyone need ports?"
+ns.SELL_PATTERNS = { "any%a+%s+needs?%f[%A]", "any%a+%s+wants?%f[%A]", "some%a+%s+needs%f[%A]", "who%s+needs%f[%A]",
+                     "if%s+yo?u%s+need", "do%s+yo?u%s+need",
+                     -- "if anyone (or anyone's alt) wants a pair", "if anybody is interested"
+                     "if%s+any%a+[^%.%?!]-%s+wants%f[%A]", "if%s+any%a+[^%.%?!]-%s+needs%f[%A]",
+                     "if%s+any%a+[^%.%?!]-%s+interested%f[%A]",
+                     -- links are taken out first, so this is "[Red Whelp Gloves] on AH ..."
+                     "^%s*on%s+ah%f[%A]", "^%s*on%s+the%s+ah%f[%A]" }
+-- a profession word followed by one of these is a crafter saying they're about: "Enchanter here"
+ns.SELL_AFTER_PROF = { here = true, available = true, avail = true }
+
+-- a profession word followed by one of these is about the profession, not an order:
+-- "WTB enchanting mats", "need tailoring recipes", "LF blacksmith trainer"
+ns.NOT_AFTER_PROF = { mats = true, mat = true, materials = true, trainer = true, trainers = true, recipe = true,
+                      recipes = true, formula = true, formulas = true, pattern = true, patterns = true, plans = true,
+                      schematic = true, schematics = true, guide = true, leveling = true, levelling = true,
+                      skill = true, rod = true }
+-- anywhere in the line: asking how to learn, not asking for a crafter
+ns.NOT_ORDER_WORDS = { "trainer", "trainers", "learn", "learning", "lvl", "leveling", "levelling" }
+
+-- finding a group
+ns.GROUP_WORDS = { "lfm", "lfg", "lf1m", "lf2m", "lf3m", "lf4m", "lf1", "lf2", "lf3", "lf4" }
+ns.ROLE_WORDS = { tank = true, tanks = true, healer = true, healers = true, heals = true, heal = true,
+                  healz = true, dps = true, dd = true, rdps = true, mdps = true }
+-- words that can sit between "need"/"LF" and a role: "need 1 more tank", "LF a healer"
+ns.ROLE_FILLER = { a = true, an = true, more = true, another = true, ["1"] = true, ["2"] = true, ["3"] = true,
+                   ["4"] = true, one = true, two = true, last = true }
+
+-- guild recruiting
+ns.RECRUIT_WORDS = { "recruiting", "recruit", "recruits", "recruitment" }
+ns.RECRUIT_PHRASES = { "our guild", "join us", "join our", "guild is" }
+
+-- a mage's business (unless they linked something you can make)
+ns.MAGE_WORDS = { "mage", "mages", "port", "ports", "portal", "portals", "teleport", "tp" }
+
+---------------------------------------------------------------------------
+-- Mages: portals and water. Levels and spells checked for Forever (Warcraft Tavern's portal guide, method.gg).
+---------------------------------------------------------------------------
+-- "if" is Ironforge only next to a portal word or "to" (see Match.lua)
+ns.CITIES = {
+  Horde = {
+    { name = "Orgrimmar", spell = 11417, level = 40, words = { "org", "orgri", "orgrimmar", "ogrimmar", "orgrimar", "og" } },
+    { name = "Undercity", spell = 11418, level = 40, words = { "uc", "undercity", "under city" } },
+    { name = "Thunder Bluff", spell = 11420, level = 50, words = { "tb", "thunderbluff", "thunder bluff" } },
+  },
+  Alliance = {
+    { name = "Stormwind", spell = 10059, level = 40, words = { "sw", "stormwind", "storm wind" } },
+    { name = "Ironforge", spell = 11416, level = 40, words = { "if", "ironforge", "iron forge" } },
+    { name = "Darnassus", spell = 11419, level = 50, words = { "darn", "darna", "darnassus", "darnasus", "darnassuss" } },
+  },
+}
+ns.PORTAL_WORDS = { "port", "ports", "portal", "portals", "teleport", "tp" }
+-- places no mage has a portal to
+ns.NO_PORTAL = { "dalaran", "moonglade", "theramore", "stonard", "gadgetzan", "gadget", "ratchet", "bb", "booty",
+                 "everlook", "winterspring", "silithus", "tanaris", "hyjal", "dm", "brd", "strat", "scholo", "ubrs",
+                 "lbrs", "mc", "zg", "bwl" }
+
+ns.WATER_SPELL = 10140 -- Conjure Water (Rank 7), from the level 60 quest: Conjured Crystal Water, drunk at 55
+ns.WATER_ITEMS = { [5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true, [8078] = true,
+                   [8079] = true }
+-- "water breathing", "elemental water", "under water" aren't something to drink
+ns.NOT_WATER_NEXT = { "breathing", "walking", "elemental", "elementals", "elementalist", "shield", "totem", "temple" }
+ns.NOT_WATER_PREV = { "elemental", "holy", "under", "deep", "purest", "blessed", "globe" }
+-- words that can sit between the asking word and "portal" or "water": "LF a mage for port", "need 2 stacks of water"
+ns.MAGE_FILLER = { "a", "an", "the", "some", "any", "mage", "mages", "for", "of", "to", "me", "us", "can", "who",
+                   "with", "able", "in", "at", "from", "quick", "fast", "cheap", "city", "main", "got", "have", "has",
+                   "get", "stack", "stacks", "x", "food", "and", "lvl", "level", "conjured", "crystal", "fresh",
+                   "my", "way", "one", "two", "free", "please", "pls", "plz" }
+
+-- shown on rows like a profession, but not a profession the game lists
+ns.PROF_BY_KEY.mage = { key = "mage", name = "Mage", noun = "Mage", icon = "Interface\\Icons\\INV_Staff_13" }
+
+---------------------------------------------------------------------------
+-- Enchant slots, only to tell enchants with the same effect apart
+-- ("LF enchanter agility cloak" vs "Enchant Bracer - Agility")
+---------------------------------------------------------------------------
+ns.SLOT_WORDS = {
+  ["weapon"] = { "weapon", "wep", "weap", "wpn", "1h", "mh" },
+  ["2h weapon"] = { "2h", "2hand", "2hander", "twohand", "staff" },
+  ["chest"] = { "chest", "robe" },
+  ["boots"] = { "boots", "boot", "feet" },
+  ["bracer"] = { "bracer", "bracers", "wrist", "wrists" },
+  ["cloak"] = { "cloak", "back", "cape" },
+  ["gloves"] = { "gloves", "glove", "hands" },
+  ["shield"] = { "shield" },
+  ["necklace"] = { "necklace", "neck" },
+  ["off-hand"] = { "offhand", "oh" },
+}

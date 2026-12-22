@@ -1,0 +1,200 @@
+# What the matcher should make of each chat line, for the pretend character in book.lua
+# (Enchanting, Tailoring, Cooking read; Blacksmithing trained, window never opened).
+#
+#   expected | chat line
+#
+# expected is the row's label, or - for "not an order". Links are written
+#   [item:ID:Name]   [enchant:ID:Name]
+# and turned into real chat links by run_tests.py.
+
+## Asking for a crafter
+Enchanter wanted | LF enchanter
+Enchanter wanted | any enchanters around?
+Enchanter wanted | LF a chanter in org
+Enchanter wanted | can someone enchant my gloves?
+Enchanter wanted | need enchant on my new bracers pls
+Tailor wanted | looking for a tailor
+Blacksmith wanted | LF BS
+Blacksmith wanted | need a blacksmith to make [item:12784:Arcanite Reaper]
+Cook wanted | LF cook
+Cook wanted | need someone to cook for the raid
+
+## Asking for something you make, by name
+Enchanting: Weapon - Crusader | LF enchanter crusader, have mats
+Enchanting: Weapon - Crusader | need enchant crusader on my sword
+Enchanting: Weapon - Grand Crusader | LF enchanter grand crusader
+Enchanting: Cloak - Agility | LF enchanter agility on cloak
+Enchanting: Boots - Greater Agility | need enchanter greater agility boots
+Enchanting: Boots - Speed | LF enchant boots speed
+Enchanting: Weapon - Winter's Might | LF ench winters might
+Enchanting: Weapon - Lifestealing | need enchanter, lifestealing on my staff
+Tailoring: Runecloth Bag | LF tailor to make runecloth bags?
+Tailoring: Mooncloth Bag | anyone tailor? need mooncloth bag
+Cooking: Grilled Squid | anyone cooking grilled squid? need 20
+
+## Too vague to pick one recipe: stays a profession request
+Enchanter wanted | LF enchanter greater agility
+Enchanter wanted | LF enchanter speed
+Enchanter wanted | LF enchanter for my [item:12784:Arcanite Reaper]
+
+## Asking with a link
+Enchanting: Weapon - Crusader | [enchant:20034:Enchanting: Enchant Weapon - Crusader] anyone?
+Enchanting: Weapon - Crusader | WTB [enchant:20034:Enchanting: Enchant Weapon - Crusader]
+Tailoring: Runecloth Bag | WTB [item:14046:Runecloth Bag] crafted
+Tailoring: Runecloth Bag | buying [item:14046:Runecloth Bag] x4
+Enchanting: Lesser Mana Oil | LF [item:20747:Lesser Mana Oil]
+Tailoring: Runecloth Bag | anyone selling [item:14046:Runecloth Bag]?
+
+## Crafters advertising
+- | WTS enchanting mats
+- | Enchanter LFW, crusader fiery, your mats + tip
+- | Enchanter here, have crusader, whisper me
+- | Tailor available, can do runecloth bags, tips appreciated
+- | selling [item:14046:Runecloth Bag] 3g each
+
+## Finding a group
+- | LFM SM need enchanter for tank
+- | need 1 more tank for BRD
+- | LF tank and healer for strat
+- | LF2M DM east, need heals
+- | LFM need 1 more int caster, 5 slots
+
+## Guild recruiting
+- | <Iron Wolves> recruiting all classes, enchanters welcome
+- | our guild needs crafters, join us
+
+## About the profession, not an order
+- | WTB enchanting mats
+- | need tailoring recipes, anyone selling?
+- | anyone know where the enchanting trainer is?
+- | where can I learn blacksmithing? need it for my warrior
+- | LF enchanting rod
+- | anyone selling enchanting mats?
+
+## Not asking, or not for you
+- | can anyone tell me where the AH is?
+- | enchanting is so expensive lol
+- | bs, that's not how it works
+- | any LW?
+- | LF jc
+- | WTB mage portal to darn
+- | need a mage port to org
+- | WTB [item:14047:Runecloth]
+- | WTB [item:12784:Arcanite Reaper]
+- | need a tailor to make [item:99999:Some Robe]
+- | I'm a cook, LF dungeon group
+- | anyone selling runecloth bags?
+
+## Offering, not asking
+- | anyone need enchants? pst
+- | if you need a tailor whisper me
+- | [item:7072:Red Whelp Gloves] on AH if anyone (or anyone's alt) wants a pair. :] Stacks with Fiery enchant, works in Feral forms and it can crit! Only 1g15s!
+- | [item:14046:Runecloth Bag] on the AH, anyone? great with an enchant
+- | got a spare [item:14046:Runecloth Bag] if anyone is interested
+# a level is a requirement, leveling isn't an order
+Enchanter wanted | LF ENCHANTER LVL 50 MIN
+Tailoring: Runecloth Bag | LF TAILOR LVL 50 MIN TO MAKE Runecloth Bag
+Tailor wanted | LF 300 lvl tailor
+Enchanter wanted | need an enchanter for my lvl 19 twink
+- | need to lvl my enchanting
+- | need help to lvl tailoring
+- | LF enchanter to help me lvl 1-300
+- | need tailoring lvl 200 to 300
+- | anyone got a 1-300 lvl tailoring kit
+# from the real log
+Tailor wanted | any 300 tailors on?
+Tailor wanted | any 300 tailors in the chat?
+Tailor wanted | any 300 tailor that can drop a loom rq outside of UC?
+Tailor wanted | N> Tailoring 300 at UC just for a sec, will give tip PST 
+Tailoring: Runecloth Bag | B> [item:14046:Runecloth Bag]
+- | S> [item:14046:Runecloth Bag] any enchanter want it
+- | <N> is a raiding guild, need enchanter
+- | [enchant:20034:Enchanting: Enchant Weapon - Crusader] free + your mats \ 5g my mats
+- | WTS Ports/Water lvl 55 whisper inv - in ORG rn - also 300 Tailoring
+- | WTS [item:1:Arcanum of Rapidity], get your BIS haste enchant!
+- | 300 [trade:x:Enchanting] LFW. I have ALL non-hyjal enchants available in the game. You want it? I HAVE IT. /whisper INV
+- | Enchanting crusader/fiery/insight + most enchants (bloods for spellblasting 20g) your MATS, tips welcome! <3
+# buyers who say "if anyone" or mention the AH
+Enchanting: Weapon - Crusader | LF enchanter crusader, if anyone can do it pst
+Tailoring: Runecloth Bag | need a tailor for [item:14046:Runecloth Bag], none on AH
+Enchanter wanted | LF Enchanter for [enchant:99999:Enchanting: Enchant Something Else]
+
+# From here the character is also a mage: "= mage <who>" picks one from book.lua. "(learn ...)" is a request
+# shown greyed out, with the portal to learn.
+
+= mage horde 60
+Portal wanted | LF Mage Portal
+Portal wanted | LF portal
+Portal wanted | any mage port?
+Portal wanted | need a port pls
+Portal wanted | LF mage in tb for port
+Portal wanted | LF port to a main city
+Portal: Thunder Bluff | LF portal TB
+Portal: Thunder Bluff | WTB port to thunder bluff 1g
+Portal: Undercity | any mages can port me from org to uc?
+Portal: Undercity | LF port org -> uc
+Portal: Undercity | LF mage port org to UC
+Portal: Orgrimmar | port to org pls, tipping
+Portal: Orgrimmar | anyone port me to org?
+Portal: Orgrimmar or Undercity | LF portal org or uc
+Portal: Orgrimmar + water | LF mage port to org and water
+Mage water | WTB water
+Mage water | LF mage water 2 stacks
+Mage water | need 3 stacks of water
+Mage water | WTB [item:8079:Conjured Crystal Water] x40
+Mage water | any mage got lvl 55 water?
+# professions still work, and an item you make comes first
+Enchanter wanted | LF enchanter
+Tailoring: Runecloth Bag | WTB [item:14046:Runecloth Bag] and a port to org
+- | WTS portals org uc tb 1g
+- | anyone need a port? org/uc/tb
+- | who needs ports? 50s
+- | Portals to all cities, tips appreciated
+- | LFM strat, have mage port
+- | LF mage for SM
+- | need 1 more dps and a mage with water for BRD LFM
+- | anyone know where the portal trainer is?
+- | LF someone to run me through dark portal
+- | anyone else getting stuck in portals?
+- | LF port to dalaran
+- | LF portal moonglade
+- | LF port to stormwind
+- | need elemental water
+- | anyone sell potion of water breathing?
+- | need help killing water elementals
+- | this water is so good lol
+
+= mage horde 52 without TB
+Portal wanted | LF mage portal
+Portal: Orgrimmar | LF portal org
+Portal: Thunder Bluff (learn Portal: Thunder Bluff) | LF portal TB
+Portal: Undercity | LF port to tb or uc
+- | WTB water
+
+= mage horde 45
+Portal wanted | LF mage portal
+- | LF portal TB
+Portal: Undercity | LF portal UC
+
+= mage horde 41 without UC
+Portal wanted (learn Portal: Undercity) | LF mage portal
+Portal: Orgrimmar | LF portal org
+Portal: Undercity (learn Portal: Undercity) | LF portal undercity
+
+= mage horde 39
+- | LF mage portal
+- | LF portal org
+
+= mage alliance 60
+Portal: Darnassus | LF portal Darnassus
+Portal: Ironforge | LF port to IF
+Portal: Ironforge | WTB port sw to if
+Portal: Stormwind | LF IF to SW port
+Portal: Ironforge | LF IF port
+Portal wanted | anyone port me if i tip?
+Portal: Stormwind | LF mage port SW, will tip
+- | LF portal TB
+
+= no mage
+- | LF mage portal
+- | WTB water

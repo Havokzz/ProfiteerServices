@@ -1,0 +1,10 @@
+# Local only, not part of the add-on: working notes
+/PLAN.md
+
+# Python
+__pycache__/
+*.pyc
+
+# Build output
+/dist/
+*.zip

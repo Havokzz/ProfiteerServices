@@ -1,0 +1,211 @@
+-- A small stand-in for the game, enough to load the whole add-on and click through it. Frame methods are a
+-- fixed list, so a misspelled one fails here rather than in game.
+Game = { now = 1000, timers = {}, frames = {}, invited = {}, who = {}, chat = {}, sounds = 0, told = {},
+         zone = "Orgrimmar", group = {}, mouseOver = false, guids = {}, whoToUi = false }
+
+local NOOP = {}
+for w in ([[SetSize SetPoint SetAllPoints ClearAllPoints SetHeight SetFrameStrata SetToplevel SetClampedToScreen
+  SetMovable EnableMouse SetBackdrop SetBackdropColor SetBackdropBorderColor RegisterForDrag StartMoving
+  StopMovingOrSizing SetTexCoord SetColorTexture SetGradient SetJustifyH SetWordWrap SetTextColor SetAlpha
+  SetFromAlpha SetToAlpha SetDuration Play Stop SetHideIfUnscrollable SetElementExtent RegisterForClicks
+  SetMultiLine SetAutoFocus SetFontObject SetMotionScriptsWhileDisabled]]):gmatch("%S+") do
+  NOOP[w] = function() end
+end
+NOOP.SetAlpha = nil
+
+local Methods = {}
+local function New(parent, template)
+  local f = { parent = parent, template = template, shown = true, enabled = true, scripts = {}, events = {}, text = "" }
+  setmetatable(f, { __index = function(_, k)
+    local m = Methods[k] or NOOP[k]
+    if m == nil and type(k) == "string" and k:match("^[A-Z]") and k ~= "GetElementDataIndex" then
+      error("frame has no method " .. k, 2)
+    end
+    return m
+  end })
+  Game.frames[#Game.frames + 1] = f
+  return f
+end
+function Methods:CreateTexture() return New(self) end
+function Methods:CreateFontString() return New(self) end
+function Methods:CreateAnimationGroup() return New(self) end
+function Methods:CreateAnimation() return New(self) end
+function Methods:SetScript(e, fn) self.scripts[e] = fn end
+function Methods:HookScript(e, fn)
+  local old = self.scripts[e]
+  self.scripts[e] = function(...) if old then old(...) end fn(...) end
+end
+function Methods:Fire(e, ...) if self.scripts[e] then self.scripts[e](self, ...) end end
+function Methods:Click(mouse) if self.enabled then self:Fire("OnClick", mouse or "LeftButton") end end
+function Methods:RegisterEvent(e) self.events[e] = true end
+function Methods:UnregisterEvent(e) self.events[e] = nil end
+function Methods:IsEventRegistered(e) return self.events[e] or false end
+function Methods:Show() local was = self.shown; self.shown = true; if not was then self:Fire("OnShow") end end
+function Methods:Hide() local was = self.shown; self.shown = false; if was then self:Fire("OnHide") end end
+function Methods:SetShown(v) if v then self:Show() else self:Hide() end end
+function Methods:IsShown() return self.shown end
+Methods.IsVisible = Methods.IsShown
+function Methods:SetEnabled(v) self.enabled = v end
+function Methods:IsEnabled() return self.enabled end
+function Methods:GetParent() return self.parent end
+function Methods:SetAlpha(a) self.alpha = a end
+function Methods:SetDesaturated(v) self.gray = v end
+function Methods:SetChecked(v) self.checked = v end
+function Methods:GetChecked() return self.checked end
+function Methods:Tick() self.checked = not self.checked; self:Click() end
+function Methods:SetFocus() self.focus = true; self:Fire("OnEditFocusGained") end
+function Methods:ClearFocus() self.focus = false; self:Fire("OnEditFocusLost") end
+function Methods:HasFocus() return self.focus or false end
+function Methods:GetText() return self.text end
+function Methods:Insert(t) self:SetText(self.text .. t) end
+function Methods:GetRight() return 500 end
+function Methods:SetText(t)
+  self.text = t
+  self:Fire("OnTextChanged")
+end
+function Methods:SetTexture(t) self.texturePath = t end
+function Methods:SetWidth(w) self.width = w end
+function Methods:GetStringWidth() return #self.text * 6 end
+function Methods:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
+function Methods:IsMouseOver() return Game.mouseOver end
+-- the scroll box: rows are made straight away, one per order
+function Methods:SetDataProvider(items)
+  self.rows = {}
+  for i, data in ipairs(items) do
+    local row = New(self)
+    row.GetElementDataIndex = function() return i end
+    self.view.init(row, data)
+    self.rows[i] = row
+  end
+  if self.parent == ProfiteerServicesFrame then
+    Game.rows = self.rows
+  else
+    Game.names = self.rows -- the settings' blacklist
+  end
+end
+function Methods:ForEachFrame(fn) for _, r in ipairs(self.rows or {}) do fn(r, r.order) end end
+function Methods:SetElementInitializer(_, fn) self.init = fn end
+
+function CreateFrame(_, name, parent, template)
+  local f = New(parent, template)
+  if name then _G[name] = f end
+  return f
+end
+UIParent = New()
+FriendsFrame = New(); FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
+CreateColor = function(...) return { ... } end
+CreateDataProvider = function(t) return t end
+CreateScrollBoxListLinearView = function() return New() end
+ScrollUtil = { InitScrollBoxListWithScrollBar = function(box, _, view) box.view = view end }
+ScrollBoxConstants = { RetainScrollPosition = true }
+GameTooltip = { SetOwner = function() end, SetText = function(_, t) Game.tip = t end,
+  AddLine = function(_, t) Game.tip = Game.tip .. "\n" .. t end, Show = function() end, Hide = function() end,
+  SetHyperlink = function(_, l) Game.tip = l end }
+GameTooltip_Hide = function() end
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) Game.chat[#Game.chat + 1] = m end }
+SlashCmdList = {}
+unpack = unpack
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+time = os.time; date = os.date
+GetTime = function() return Game.now end
+C_Timer = {
+  After = function(s, fn) Game.timers[#Game.timers + 1] = { at = Game.now + s, fn = fn } end,
+  NewTicker = function(s, fn) Game.ticker = fn end,
+}
+function Game.Wait(seconds)
+  for _ = 1, seconds do
+    Game.now = Game.now + 1
+    local due = {}
+    for i = #Game.timers, 1, -1 do
+      if Game.timers[i].at <= Game.now then table.insert(due, 1, table.remove(Game.timers, i)) end
+    end
+    for _, t in ipairs(due) do t.fn() end
+    if Game.ticker then Game.ticker() end
+  end
+end
+function Game.Event(event, ...)
+  local list = {}
+  for _, f in ipairs(Game.frames) do if f.events[event] then list[#list + 1] = f end end
+  for _, f in ipairs(list) do
+    if f == FriendsFrame then Game.friendsOpened = true end
+    f:Fire("OnEvent", event, ...)
+  end
+end
+PlaySound = function() Game.sounds = Game.sounds + 1 end
+GetRealZoneText = function() return Game.zone end
+GetPlayerInfoByGUID = function(guid) if Game.guids[guid] then return "x", Game.guids[guid] end end
+RAID_CLASS_COLORS = { WARRIOR = { colorStr = "ffc69b6d" } }
+local units = { player = { "Cpt", "Havokzz", "guid-me" } }
+local function Unit(u) return units[u] or Game.group[tonumber(u:match("%d+") or 0)] end
+UnitFullName = function(u) local x = Unit(u); if x then return x[1], x[2] end end
+UnitGUID = function(u) local x = Unit(u); return x and x[3] end
+UnitExists = function(u) return Unit(u) ~= nil end
+IsInGroup = function() return #Game.group > 0 end
+IsInRaid = function() return false end
+C_PartyInfo = { InviteUnit = function(n) Game.invited[#Game.invited + 1] = n end,
+  CanInvite = function() return not Game.notLeader end }
+hooksecurefunc = function(a, b, c)
+  local t, k, fn = a, b, c
+  if type(a) == "string" then t, k, fn = _G, a, b end
+  local old = t[k]
+  t[k] = function(...) local r = old(...); fn(...); return r end
+end
+Game.class, Game.level, Game.spells = "WARRIOR", 60, {}
+UnitClass = function() return "x", Game.class end
+UnitLevel = function() return Game.level end
+UnitFactionGroup = function() return "Horde", "Horde" end
+C_SpellBook = { IsSpellKnown = function(id) return Game.spells[id] or false end }
+C_Spell = { GetSpellTexture = function(id) return "spell" .. id end }
+Game.posts, Game.channels = {}, { 1, "General - Orgrimmar", false, 2, "Trade - City", false }
+GetChannelList = function() return unpack(Game.channels) end
+C_ChatInfo = {
+  SendChatMessage = function(text, kind, _, target) Game.posts[#Game.posts + 1] = { text, kind, target } end,
+  InChatMessagingLockdown = function() return Game.lockdown or false end,
+  GetChannelInfoFromIdentifier = function() end,
+}
+ChatFrameUtil = { InsertLink = function() return false end, SendTell = function(n) Game.told[#Game.told + 1] = n end }
+-- the menu last opened: Game.menu["Whisper"] is that entry
+MenuUtil = { CreateContextMenu = function(owner, generator)
+  Game.menu = {}
+  generator(owner, {
+    CreateTitle = function(_, t) Game.menu.title = t end,
+    CreateDivider = function() end,
+    CreateRadio = function(_, t, isOn, fn) Game.menu[t] = { isOn = isOn, pick = fn } end,
+    CreateButton = function(_, t, fn)
+      local entry = { pick = fn, enabled = true, SetEnabled = function(e, v) e.enabled = v end }
+      Game.menu[t] = entry
+      return entry
+    end,
+  })
+end }
+Game.guild, Game.friends, Game.bnet = {}, {}, {}
+WHO_TAG_EXACT = "x-"
+C_NameUtil = { ReplaceSurnameSeparatorWithLinkSeparator = function(n) return (n:gsub(" ", "-")) end }
+IsInGuild = function() return #Game.guild > 0 end
+GetNumGuildMembers = function() return #Game.guild, #Game.guild end
+GetGuildRosterInfo = function(i)
+  local m = Game.guild[i]
+  return m.name, "Member", 1, 60, "Mage", m.zone, "", "", m.online, 0, "MAGE", 0, 0, false, false, 0, m.guid
+end
+C_GuildInfo = { GuildRoster = function() error("Forever blocks this for add-ons") end }
+C_BattleNet = { GetGameAccountInfoByGUID = function(guid) return Game.bnet[guid] end }
+C_FriendList = {
+  GetNumFriends = function() return #Game.friends end,
+  GetFriendInfoByIndex = function(i) return Game.friends[i] end,
+  SendWho = function(q) Game.whoQuery = q end, SetWhoToUi = function(v) Game.whoToUi = v end,
+  GetNumWhoResults = function() return #Game.who end, GetWhoInfo = function(i) return Game.who[i] end,
+}
+-- the character: Tailoring (read) and Blacksmithing (not read yet)
+GetProfessions = function() return 1, 2 end
+GetProfessionInfo = function(i)
+  if i == 1 then return "Tailoring", nil, 300, 300, 0, 0, 197 end
+  return "Blacksmithing", nil, 300, 300, 0, 0, 164
+end
+C_TradeSkillUI = {
+  GetBaseProfessionInfo = function() return { professionName = "Blacksmithing", professionID = 164 } end,
+  GetAllRecipeIDs = function() return { 16623 } end,
+  GetRecipeInfo = function() return { learned = true, name = "Thorium Shield Spike", icon = 7 } end,
+  GetRecipeSchematic = function() return { outputItemID = 12645 } end,
+}
+ProfiteerServicesCharDB = { recipes = { tailoring = { scanned = 1, count = 1,
+  recipes = { [18405] = { name = "Runecloth Bag", item = 14046, icon = 5 } } } } }

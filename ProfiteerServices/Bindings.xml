@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="PROFITEERSERVICES_TOGGLE" category="Profiteer Services">
+    ProfiteerServices_Toggle()
+  </Binding>
+</Bindings>
