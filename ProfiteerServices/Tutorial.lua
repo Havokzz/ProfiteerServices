@@ -1,8 +1,9 @@
 -- Profiteer Services: the tutorial shown at the first login, and with /pserv tutorial.
 --
--- It opens the real window with one made-up request in it. A card below the window explains one part at a time, and
--- that part gets a gold outline. Nothing in the window can be clicked meanwhile, except the outlined part, which
--- goes on to the next step. Real requests heard during it are held, and listed when it ends.
+-- It opens the real window with one made-up request in it. A card below the window explains one part at a time. That
+-- part gets a red outline, and the parts of the request that do something else go dark. Nothing in the window can be
+-- clicked meanwhile, except the outlined part, which goes on to the next step. Real requests heard during it are
+-- held, and listed when it ends.
 
 local _, ns = ...
 
@@ -15,6 +16,7 @@ local DELAY = 3    -- seconds after logging in
 local FRESH = 300  -- seconds a held request is still worth listing, the same as in the list
 
 local cover, mark, card
+local blocks = {}   -- the dark covers
 local steps, step   -- step is nil when it isn't running
 local held = {}
 local waited = 0
@@ -40,27 +42,53 @@ local function Sample()
            result = result or { prof = "mage", kind = "portal", label = "Portal wanted" } }
 end
 
--- Each step: title, text, and the part of the window it's about (two parts: from the first to the second).
+-- The dark parts of the request, as { from, corner, x, y, to, corner, x, y }. A row is 40 high, with the name 6 from
+-- its top and 14 high, and Invite 22 high in the middle.
+local function AroundName(row)
+  local name = row.name
+  return { { row, "TOPLEFT", 0, 0, name, "BOTTOMLEFT", -3, -20 },         -- the icon
+           { name, "TOPLEFT", -3, 6, name, "TOPRIGHT", 3, 3 },           -- over the name
+           { name, "BOTTOMLEFT", -3, -3, name, "BOTTOMRIGHT", 3, -20 },   -- under the name
+           { name, "TOPRIGHT", 3, 6, row, "BOTTOMRIGHT", 0, 0 } }         -- the rest
+end
+
+local function OtherButtons(row)
+  local list = {}
+  for i, part in ipairs({ row.name, row.invite, row.dismiss }) do
+    list[i] = { part, "TOPLEFT", -2, 2, part, "BOTTOMRIGHT", 2, -2 }
+  end
+  return list
+end
+
+local function AroundInvite(row)
+  local invite = row.invite
+  return { { row, "TOPLEFT", 0, 0, invite, "BOTTOMLEFT", -3, -9 },
+           { invite, "TOPLEFT", -3, 9, invite, "TOPRIGHT", 3, 3 },
+           { invite, "BOTTOMLEFT", -3, -3, invite, "BOTTOMRIGHT", 3, -9 },
+           { invite, "TOPRIGHT", 3, 9, row, "BOTTOMRIGHT", 0, 0 } }
+end
+
+-- Each step: title, text, the part of the window it's about (two parts: from the first to the second), and the dark
+-- parts of the request.
 local function Steps()
   local window = ProfiteerServicesFrame
   local list = {
     { "Requests show up here", "When someone in chat wants something you can make or cast, they're listed here by "
       .. "themselves. This one is made up, to show you around.", function(row) return row end },
-    { "Whisper them", "Click a player's name to whisper them.", function(row) return row and row.name end },
-    { "Find out where they are", "Click anywhere else on the request to look them up. Green is your zone, orange is "
+    { "Whisper them", "Click a player's name to whisper them.", function(row) return row and row.name end, AroundName },
+    { "Find out where they are", "Click anywhere in the red area to look them up. Green is your zone, orange is "
       .. "somewhere else, and ? isn't known yet. Right-click for more, such as blacklisting the player.",
-      function(row) return row end },
+      function(row) return row end, OtherButtons },
     { "Invite them", "Click Invite to ask them into your group. Once they've joined, this button says whether "
-      .. "they've paid you.", function(row) return row and row.invite end },
+      .. "they've paid you.", function(row) return row and row.invite end, AroundInvite },
     { "Post your advert", "One click posts your advert. In Settings you can change what it says, add links to your "
       .. "professions and choose which chat to watch.", function() return window.post, window.settings end },
     { "Your tips", "Gold a customer trades you is counted as a tip. History shows what you've earned and who "
       .. "hasn't paid yet.", function() return window.history end },
   }
-  local unread = ns.Book.Unread()
-  if #unread > 0 then
-    list[#list + 1] = { "One thing to do now", "Open your " .. table.concat(unread, " and ") .. (#unread > 1
-      and " windows" or " window") .. " once, so I can read which recipes you know.", function() end }
+  if #ns.Book.Unread() > 0 then
+    list[#list + 1] = { "One thing to do now", "Open each of your profession windows once, so I can read which "
+      .. "recipes you know. Do the same on your other characters.", function() end }
   end
   return list
 end
@@ -68,9 +96,32 @@ end
 ---------------------------------------------------------------------------
 -- The card and the outline
 ---------------------------------------------------------------------------
+-- Dark covers over these parts. They're on top of the outline and take the clicks.
+local function PlaceBlocks(parts)
+  for i = 1, math.max(#parts, #blocks) do
+    local part, block = parts[i], blocks[i]
+    if not block then
+      block = CreateFrame("Frame", nil, mark)
+      block:EnableMouse(true)
+      local dark = block:CreateTexture(nil, "ARTWORK")
+      dark:SetAllPoints()
+      dark:SetColorTexture(unpack(T.blocked))
+      blocks[i] = block
+    end
+    block:SetShown(part ~= nil)
+    if part then
+      block:ClearAllPoints()
+      block:SetPoint("TOPLEFT", part[1], part[2], part[3], part[4])
+      block:SetPoint("BOTTOMRIGHT", part[5], part[6], part[7], part[8])
+    end
+  end
+end
+
 local function PlaceMark()
   if not step then return end
-  local from, to = steps[step][3](ns.List.FirstRow())
+  local row = ns.List.FirstRow()
+  local from, to = steps[step][3](row)
+  PlaceBlocks(row and steps[step][4] and steps[step][4](row) or {})
   mark:SetShown(from ~= nil)
   if not from then return end
   mark:ClearAllPoints()
@@ -126,7 +177,7 @@ local function Create()
   card.back:SetPoint("RIGHT", card.next, "LEFT", -6, 0)
   card.back:SetText("Back")
   card.back:SetScript("OnClick", function() ShowStep(step - 1) end)
-  Tutorial.card, Tutorial.mark = card, mark
+  Tutorial.card, Tutorial.mark, Tutorial.blocks = card, mark, blocks
 
   -- closing the window ends it; hiding the whole interface doesn't
   window:HookScript("OnHide", function()

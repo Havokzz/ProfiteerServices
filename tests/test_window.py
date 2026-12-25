@@ -652,14 +652,21 @@ local seen = { card.title.text }
 card.next:Click(); seen[2] = card.title.text; is("back works", card.back:IsEnabled(), true)
 card.back:Click(); is("back to the first", card.count.text, "1 / 7")
 Tut.mark:Click(); is("the outlined part goes on too", card.title.text, "Whisper them")
+local dark = {}
+local function Dark()
+  local n = 0
+  for _, b in ipairs(Tut.blocks) do if b:IsShown() then n = n + 1 end end
+  dark[#dark + 1] = n
+end
 for i = 3, 7 do
-  is("outline on step " .. i - 1, Tut.mark:IsShown(), true)
+  is("outline on step " .. i - 1, Tut.mark:IsShown(), true); Dark()
   card.next:Click(); seen[i] = card.title.text
 end
 is("every step", table.concat(seen, ", "), "Requests show up here, Whisper them, Find out where they are, Invite them, "
   .. "Post your advert, Your tips, One thing to do now")
-is("which windows to open", card.body.text:find("Blacksmithing and Tailoring windows", 1, true) ~= nil, true)
-is("nothing to point at", Tut.mark:IsShown(), false)
+is("says to open the windows", card.body.text:find("each of your profession windows once", 1, true) ~= nil, true)
+is("nothing to point at", Tut.mark:IsShown(), false); Dark()
+is("dark parts: name, look up, invite, then none", table.concat(dark, " "), "4 3 4 0 0 0")
 local label
 for _, f in ipairs(Game.frames) do if f.parent == card.next and f.text ~= "" then label = f.text end end
 is("ends with Done", label, "Done")

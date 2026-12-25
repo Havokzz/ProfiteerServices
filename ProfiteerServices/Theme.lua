@@ -15,7 +15,9 @@ ns.Theme = {
   rowAlt = { 1, 1, 1, 0.035 },
   rowHover = { 1, 0.82, 0, 0.1 },
   flash = { 1, 0.82, 0, 0.35 },
-  outline = { 1, 0.82, 0, 1 },      -- around what the tutorial is explaining
+  outline = { 1, 0.2, 0.15, 1 },     -- around what the tutorial is explaining, and the tint over it
+  outlineFill = { 1, 0.15, 0.1, 0.22 },
+  blocked = { 0.03, 0.04, 0.06, 0.85 }, -- over the parts of the request it isn't about
   cardBack = { 0.06, 0.08, 0.12, 1 },
   inputBack = { 0.03, 0.04, 0.07, 1 },
   inputEdge = { 0.3, 0.35, 0.46, 1 },
@@ -170,12 +172,12 @@ function UI.Window(parent, name, width, height, text)
   return window
 end
 
--- A clickable gold outline with a light glow in it, to point at something.
+-- A clickable red outline with a tint in it, to point at something.
 local OUTLINE = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 }
 function UI.Outline(parent)
   local outline = CreateFrame("Button", nil, parent, "BackdropTemplate")
   outline:SetBackdrop(OUTLINE)
-  outline:SetBackdropColor(unpack(T.rowHover))
+  outline:SetBackdropColor(unpack(T.outlineFill))
   outline:SetBackdropBorderColor(unpack(T.outline))
   return outline
 end

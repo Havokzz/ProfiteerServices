@@ -200,6 +200,7 @@ local function CreateRow(row)
     cross:SetTextColor(unpack(T.muted))
     GameTooltip:Hide()
   end)
+  row.dismiss = dismiss
   SetClicks(dismiss, row, function() GameTooltip:Hide(); ns.Orders.Dismiss(row.order) end)
 
   local invite = UI.Button(row, 62, 22)

@@ -248,7 +248,7 @@ function Book.Mage()
   return mage
 end
 
--- "Tailoring", "Cooking", "portals", "water": what's being watched for.
+-- The professions whose window hasn't been opened yet.
 function Book.Unread()
   local list = {}
   for _, p in ipairs(ns.PROFS) do
@@ -257,6 +257,7 @@ function Book.Unread()
   return list
 end
 
+-- "Tailoring", "Cooking", "portals", "water": what's being watched for.
 function Book.Services()
   local list = {}
   for _, p in ipairs(ns.PROFS) do
