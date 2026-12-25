@@ -249,6 +249,14 @@ function Book.Mage()
 end
 
 -- "Tailoring", "Cooking", "portals", "water": what's being watched for.
+function Book.Unread()
+  local list = {}
+  for _, p in ipairs(ns.PROFS) do
+    if Book.Has(p.key) and not Book.Scanned(p.key) then list[#list + 1] = p.name end
+  end
+  return list
+end
+
 function Book.Services()
   local list = {}
   for _, p in ipairs(ns.PROFS) do

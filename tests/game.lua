@@ -67,6 +67,7 @@ function Methods:Insert(t)
   self:SetText(self.text:sub(1, at) .. t .. self.text:sub(at + 1))
 end
 function Methods:GetRight() return 500 end
+function Methods:GetBottom() return Game.bottom or 400 end
 function Methods:SetText(t)
   self.text = t
   self:Fire("OnTextChanged")
@@ -113,6 +114,7 @@ GameTooltip_Hide = function() end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) Game.chat[#Game.chat + 1] = m end }
 SlashCmdList = {}
 Game.map, Game.instance = 1454, false -- Orgrimmar
+InCombatLockdown = function() return Game.combat or false end
 IsInInstance = function() return Game.instance end
 C_Map = { GetBestMapForUnit = function() return Game.map end,
   GetMapInfo = function(id) return { parentMapID = id == 9001 and 1454 or id == 1411 and 1414 or 0 } end }
@@ -252,5 +254,6 @@ C_TradeSkillUI = {
   GetRecipeInfo = function() return { learned = true, name = "Thorium Shield Spike", icon = 7 } end,
   GetRecipeSchematic = function() return { outputItemID = 12645 } end,
 }
+ProfiteerServicesDB = { tutorial = true }
 ProfiteerServicesCharDB = { recipes = { tailoring = { scanned = 1, count = 1,
   recipes = { [18405] = { name = "Runecloth Bag", item = 14046, icon = 5 } } } } }

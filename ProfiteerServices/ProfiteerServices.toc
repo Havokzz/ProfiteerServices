@@ -4,6 +4,7 @@
 ## Version: @project-version@
 ## Author: Havokzz
 ## X-License: All Rights Reserved
+## X-Curse-Project-ID: 1901856
 ## IconTexture: Interface\AddOns\ProfiteerServices\Media\logo
 ## SavedVariables: ProfiteerServicesDB
 ## SavedVariablesPerCharacter: ProfiteerServicesCharDB
@@ -21,4 +22,5 @@ Advert.lua
 List.lua
 Options.lua
 History.lua
+Tutorial.lua
 Core.lua

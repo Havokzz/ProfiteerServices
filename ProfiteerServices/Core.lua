@@ -28,6 +28,7 @@ local defaults = {
   soundKey = "whisper", -- which of ns.SOUNDS
   city = true,     -- close the window when you leave a major city
   log = {},        -- near misses, newest last
+  tutorial = false, -- whether it has been shown
   blacklist = {},  -- [name key] = name, players whose requests are never shown
 }
 local LOG_SIZE = 100
@@ -158,7 +159,8 @@ function ns.SetPaused(paused)
   ns.List.Refresh(true)
 end
 
-function ns.HandleChat(channel, msg, sender, guid)
+-- time: when it was heard, if that was earlier
+function ns.HandleChat(channel, msg, sender, guid, time)
   if ns.Paused() or ns.demo then return end
   if IsSecret(msg) or IsSecret(sender) then return end -- Forever hides chat text inside instances
   if type(msg) ~= "string" or type(sender) ~= "string" or sender == "" then return end
@@ -169,6 +171,7 @@ function ns.HandleChat(channel, msg, sender, guid)
     return
   end
   if not ns.db[channel] or ns.InGroup(key, guid) or ns.db.blacklist[key] then return end
+  if ns.Tutorial.Hold(channel, msg, sender, guid) then return end
 
   local reply = channel == "whisper" and ns.Advert.IsFresh()
   local result, reason, forYou = ns.Match.Classify(msg, ns.Book.forMatch, reply)
@@ -176,7 +179,7 @@ function ns.HandleChat(channel, msg, sender, guid)
     if result.kind == "generic" and not ns.db.generic then return end
     local zone, zoneTime, zoneFrom = ns.Where.FromChannel(channel, key, guid)
     local _, alert = ns.Orders.Add({ key = key, sender = sender, guid = guid, channel = channel, msg = msg,
-      reply = reply, result = result, zone = zone, zoneTime = zoneTime, zoneFrom = zoneFrom })
+      time = time, reply = reply, result = result, zone = zone, zoneTime = zoneTime, zoneFrom = zoneFrom })
     if alert then Alert() end
   elseif forYou and (reply or channel ~= "whisper") then -- your other whispers are none of the log's business
     AddNearMiss(channel, sender, msg, reason)
@@ -247,7 +250,8 @@ local function DemoOrders(cities, customers)
   return list
 end
 
-local function Demo()
+function ns.ToggleDemo()
+  ns.Tutorial.Stop()
   ns.demo = not ns.demo
   local customers, orders
   if ns.demo then
@@ -308,11 +312,9 @@ local function Status()
   for _, l in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage(l) end
 end
 
-local function UnreadReminder()
-  local unread = {}
-  for _, p in ipairs(ns.PROFS) do
-    if ns.Book.Has(p.key) and not ns.Book.Scanned(p.key) then unread[#unread + 1] = p.name end
-  end
+function ns.UnreadReminder()
+  if ns.Tutorial.On() then return end -- it says so itself
+  local unread = ns.Book.Unread()
   if #unread > 0 then
     ns.Print("open your " .. table.concat(unread, ", ") .. " window once so I can read your recipes. "
       .. "Until then I still spot \"LF enchanter\" style requests.")
@@ -394,7 +396,9 @@ SlashCmdList.PROFITEERSERVICES = function(input)
   elseif cmd == "resume" then
     ns.SetPaused(false)
   elseif cmd == "demo" then
-    Demo()
+    ns.ToggleDemo()
+  elseif cmd == "tutorial" then
+    ns.Tutorial.Start()
   elseif cmd == "reset" then
     ns.List.ResetPosition()
   elseif cmd == "test" then
@@ -427,6 +431,7 @@ SlashCmdList.PROFITEERSERVICES = function(input)
       "  /pserv history [name] - your tips, and who has paid",
       "  /pserv pause | resume - stop tracking until your next login, or start again now",
       "  /pserv status - your professions and what's being watched",
+      "  /pserv tutorial - what everything in the window does",
       "  /pserv demo - made-up requests and customers, for a look around; again to end it",
       "  /pserv reset - put the window back in the middle",
       "  /pserv test <line> - check what a chat line would count as",
@@ -479,6 +484,6 @@ ev:SetScript("OnEvent", function(_, event, ...)
     pcall(ev.RegisterEvent, ev, "CHAT_MSG_YELL")
     pcall(ev.RegisterEvent, ev, "CHAT_MSG_WHISPER")
     C_Timer.NewTicker(1, ns.List.Tick)
-    C_Timer.After(8, UnreadReminder)
+    C_Timer.After(8, ns.UnreadReminder)
   end
 end)

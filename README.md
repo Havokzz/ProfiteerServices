@@ -1,10 +1,10 @@
 # Profiteer Services
 
-[![Discord: get help](https://img.shields.io/badge/DISCORD-GET%20HELP-add8e6?style=for-the-badge&logo=discord&logoColor=5865F2&labelColor=555555)](https://discord.gg/UFtGJscdtb)
+[![Support on Ko-fi](https://img.shields.io/badge/SUPPORT-KO--FI-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white&labelColor=555555)](https://ko-fi.com/havokzz) [![Discord: get help](https://img.shields.io/badge/DISCORD-GET%20HELP-add8e6?style=for-the-badge&logo=discord&logoColor=5865F2&labelColor=555555)](https://discord.gg/UFtGJscdtb)
 
 Find customers for your professions without staring at chat. Profiteer Services watches General, Trade, Yell and your whispers, and lists the people who want something **this character can make**. See where they are, invite them with one click, and keep track of who has tipped you.
 
-It works out of the box, with only a few settings.
+It works out of the box, with only a few settings. A short tutorial shows you around the first time you log in.
 
 ![The list of requests: who wants what, where they are, an Invite button, and who has paid](https://raw.githubusercontent.com/Havokzz/ProfiteerServices/main/media/screenshots/orders-list.png)
 
@@ -64,7 +64,7 @@ It works out of the box, with only a few settings.
 - `/pserv settings` opens the settings. They're also in the game's Options, under AddOns.
 - `/pserv history` opens your tips. Add a name to find one person.
 - `/pserv pause` and `/pserv resume` stop and start tracking.
-- `/pserv demo` shows made-up requests and customers, to see how it looks. Type it again to end it.
+- `/pserv tutorial` shows the tutorial again.
 - `/pserv help` lists the rest.
 
 ---

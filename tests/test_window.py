@@ -624,24 +624,78 @@ return checks, table.concat(bad, "\n")
 
 FRESH = r'''
 local ns = ...
-local bad = {}
-local function is(what, ok) if not ok then bad[#bad + 1] = "new player: " .. what end end
+local bad, checks = {}, 0
+local function is(what, got, want)
+  checks = checks + 1
+  if got ~= want then
+    bad[#bad + 1] = ("new player: %s: expected %s, got %s"):format(what, tostring(want), tostring(got))
+  end
+end
+local function trade(who, msg, guid)
+  Game.Event("CHAT_MSG_CHANNEL", msg, who, "", "2. Trade - City", "", "", 0, 2, "Trade", 0, 0, guid)
+end
+local L, Tut = ns.Orders.list, ns.Tutorial
+Game.combat = true
 Game.Event("ADDON_LOADED", "ProfiteerServices")
 Game.Event("PLAYER_LOGIN")
 Game.Event("PLAYER_ENTERING_WORLD", true, false)
-Game.Wait(10)
-Game.Event("CHAT_MSG_CHANNEL", "LF tailor", "Bram Oak", "", "2. Trade - City", "", "", 0, 2, "Trade", 0, 0, "guid-bram")
-is("first request shown", #ns.Orders.list == 1 and ProfiteerServicesFrame:IsShown())
-ns.Options.Show()
-is("no history yet", #ns.Tips.List() == 0)
-ns.History.Show()
-ProfiteerServicesFrame.post:Click()
-is("starter advert posted", #Game.posts == 1)
+Game.Wait(6); is("no tutorial in combat", Tut.On(), false)
+Game.combat = false
+Game.Wait(1); is("then the tutorial", Tut.On(), true)
+local W, card = ProfiteerServicesFrame, Tut.card
+is("window open", W:IsShown(), true); is("one made-up request", #Game.rows, 1)
+is("for something you do", Game.rows[1].want.text, "Blacksmith wanted")
+is("no sound", Game.sounds, 0)
+trade("Bram Oak", "LF tailor", "guid-bram"); is("real ones wait", #L, 1)
+is("first step", card.count.text, "1 / 7"); is("no way back", card.back:IsEnabled(), false)
+local seen = { card.title.text }
+card.next:Click(); seen[2] = card.title.text; is("back works", card.back:IsEnabled(), true)
+card.back:Click(); is("back to the first", card.count.text, "1 / 7")
+Tut.mark:Click(); is("the outlined part goes on too", card.title.text, "Whisper them")
+for i = 3, 7 do
+  is("outline on step " .. i - 1, Tut.mark:IsShown(), true)
+  card.next:Click(); seen[i] = card.title.text
+end
+is("every step", table.concat(seen, ", "), "Requests show up here, Whisper them, Find out where they are, Invite them, "
+  .. "Post your advert, Your tips, One thing to do now")
+is("which windows to open", card.body.text:find("Blacksmithing and Tailoring windows", 1, true) ~= nil, true)
+is("nothing to point at", Tut.mark:IsShown(), false)
+local label
+for _, f in ipairs(Game.frames) do if f.parent == card.next and f.text ~= "" then label = f.text end end
+is("ends with Done", label, "Done")
+Game.Wait(20)
+card.next:Click(); is("over", Tut.On(), false); is("card gone", card:IsShown(), false)
+is("made-up request gone", #L, 0)
+Game.Wait(1); is("the real one is listed", #L == 1 and L[1].name, "Bram Oak"); is("with a sound", Game.sounds, 1)
+is("with the time it was heard", GetTime() - L[1].time >= 20, true)
+is("remembered", ProfiteerServicesDB.tutorial, true)
+is("nobody invited, whispered or looked up", #Game.invited + #Game.told, 0); is("no /who", Game.whoQuery, nil)
+
+-- again by hand, closed halfway
+Game.bottom = 40
+SlashCmdList.PROFITEERSERVICES("tutorial"); is("again", Tut.On(), true); is("yours put aside", L[1].name, "Nell Harrow")
+trade("Old One", "LF tailor", "guid-old"); Game.Wait(400)
+trade("Ann Bee", "LF tailor", "guid-ann")
+W:Hide(); is("closing the window ends it", Tut.On(), false); is("and it stays closed for now", W:IsShown(), false)
+Game.Wait(1); is("only recent ones are listed", ns.Orders.Find("oldone"), nil)
+is("and Ann", ns.Orders.Find("annbee") ~= nil, true); is("which opens the window", W:IsShown(), true)
+SlashCmdList.PROFITEERSERVICES("tutorial"); card.skip:Click(); is("skipped", Tut.On(), false)
+is("skipping still says what to open", Game.chat[#Game.chat]:find("open your Blacksmithing, Tailoring", 1, true) ~= nil,
+  true)
+SlashCmdList.PROFITEERSERVICES("tutorial"); SlashCmdList.PROFITEERSERVICES("demo")
+is("demo ends it", Tut.On(), false); is("demo rows", #L, 5)
+SlashCmdList.PROFITEERSERVICES("tutorial"); is("and the other way round", ns.demo, false); is("one row", #L, 1)
+card.close:Click(); is("back to yours", ns.Orders.Find("annbee") ~= nil, true)
+Game.Wait(10); is("doesn't come back by itself", Tut.On(), false)
+
+ns.Options.Show(); ns.History.Show()
+is("no history yet", #ns.Tips.List(), 0)
+W.post:Click(); is("starter advert posted", #Game.posts, 1)
 for name in pairs(_G) do
   if not Before[name] and name ~= "Before" and not name:find("^ProfiteerServices")
-    and not name:find("PROFITEERSERVICES") then is("stray global " .. tostring(name), false) end
+    and not name:find("PROFITEERSERVICES") then is("stray global " .. tostring(name), 1, 0) end
 end
-return 4, table.concat(bad, "\n")
+return checks, table.concat(bad, "\n")
 '''
 
 
@@ -664,7 +718,7 @@ def main():
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
     compile_ = lua.execute("return function(s, n) return assert(loadstring(s, '@' .. n)) end")
     compile_(read(os.path.join(HERE, "game.lua")), "game.lua")()
-    lua.execute("ProfiteerServicesCharDB = nil; Before = {}; for k in pairs(_G) do Before[k] = true end")
+    lua.execute("ProfiteerServicesDB, ProfiteerServicesCharDB = nil, nil; Before = {}; for k in pairs(_G) do Before[k] = true end")
     ns = lua.table()
     for name in re.findall(r"^(\S+\.lua)\s*$", toc, re.M):
         compile_(read(os.path.join(ADDON, name)), name)("ProfiteerServices", ns)

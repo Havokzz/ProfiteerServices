@@ -15,6 +15,8 @@ ns.Theme = {
   rowAlt = { 1, 1, 1, 0.035 },
   rowHover = { 1, 0.82, 0, 0.1 },
   flash = { 1, 0.82, 0, 0.35 },
+  outline = { 1, 0.82, 0, 1 },      -- around what the tutorial is explaining
+  cardBack = { 0.06, 0.08, 0.12, 1 },
   inputBack = { 0.03, 0.04, 0.07, 1 },
   inputEdge = { 0.3, 0.35, 0.46, 1 },
 
@@ -164,8 +166,18 @@ function UI.Window(parent, name, width, height, text)
   local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 1, 1)
   close:SetScript("OnClick", function() window:Hide() end)
-  window.close = close
+  window.close, window.title = close, title
   return window
+end
+
+-- A clickable gold outline with a light glow in it, to point at something.
+local OUTLINE = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 }
+function UI.Outline(parent)
+  local outline = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  outline:SetBackdrop(OUTLINE)
+  outline:SetBackdropColor(unpack(T.rowHover))
+  outline:SetBackdropBorderColor(unpack(T.outline))
+  return outline
 end
 
 -- Puts a panel beside a window, on whichever side has room.

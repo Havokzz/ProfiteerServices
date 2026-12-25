@@ -78,11 +78,10 @@ function Orders.Find(key)
 end
 
 -- Adds an order, or updates the customer's existing one and moves it to the top. info has key, sender,
--- guid, channel, msg, reply (it answers your advert), result, zone, zoneTime.
--- Returns the order and whether it's worth an alert, or nil if you
--- dismissed the same request a moment ago.
+-- guid, channel, msg, reply (it answers your advert), result, zone, zoneTime, and time if it was heard earlier.
+-- Returns the order and whether it's worth an alert, or nil if you dismissed the same request a moment ago.
 function Orders.Add(info)
-  local now = GetTime()
+  local now = info.time or GetTime()
   local gone = dismissed[info.key .. "|" .. info.result.label]
   if gone and now - gone < EXPIRE then return nil end
 

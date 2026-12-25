@@ -439,6 +439,13 @@ function List.UpdateRows()
   if frame and frame:IsShown() then box:ForEachFrame(FillRow) end
 end
 
+-- The top row, or nil while there's none on screen.
+function List.FirstRow()
+  local first
+  box:ForEachFrame(function(row) if row.order == ns.Orders.list[1] then first = row end end)
+  return first
+end
+
 -- Today's tips at the bottom, and the rows' Paid buttons.
 function List.UpdateTips()
   if not frame or not frame:IsShown() then return end
@@ -500,7 +507,7 @@ local function CheckCity()
     outside = outside + 1
     if outside < GRACE then return end
     wasInCity, outside = false, 0
-    if ns.db.city and not ns.demo then
+    if ns.db.city and not ns.demo and not ns.Tutorial.On() then
       if frame then frame:Hide() end
       List.quiet = true
     end
@@ -510,6 +517,7 @@ end
 function List.Tick()
   ns.Orders.Prune()
   CheckCity()
+  ns.Tutorial.Tick()
   if not frame or not frame:IsShown() then return end
   List.UpdatePost()
   if waiting and not box:IsMouseOver() then List.Refresh() end

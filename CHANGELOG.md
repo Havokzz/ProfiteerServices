@@ -3,6 +3,7 @@
 ## 1.0.0
 
 - First release.
+- A short tutorial the first time you log in.
 - Lists people in General, Trade, Yell and whispers who want something your character can craft.
 - Mages: portal and level 55 water requests, only for the portals you can cast.
 - Shows whether each customer is in your zone, with one-click Invite.
