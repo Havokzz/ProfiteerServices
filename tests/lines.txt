@@ -198,3 +198,95 @@ Portal: Stormwind | LF mage port SW, will tip
 = no mage
 - | LF mage portal
 - | WTB water
+
+## Skill: crafting stations, and a skill they ask for
+Tailor wanted | LF TAILOR WITH SEWING MACHINE.
+Tailor wanted | LF tailor with a loom
+Enchanter wanted | need an enchanter to drop an arcane forge
+Tailor wanted | LF tailor lvl 300
+
+= skill 210
+- | LF TAILOR WITH SEWING MACHINE.
+- | LF tailor with a loom
+- | any 300 tailor that can drop a loom rq outside of UC?
+- | need an enchanter to drop an arcane forge
+- | any 300 tailors on?
+- | LF tailor lvl 300
+- | N> Tailoring 300 at UC just for a sec, will give tip PST
+Tailor wanted | LF tailor with a spinning wheel
+Tailor wanted | LF 200 tailor
+Tailor wanted | LF tailor
+Enchanter wanted | LF enchanter 250 mats ready
+Tailoring: Runecloth Bag | LF 300 tailor for [item:14046:Runecloth Bag]
+Tailoring: Runecloth Bag | need tailor for runecloth bag
+= skill 300
+
+## Whispers with no advert lately: only a full request counts
+= mage horde 60
+- | inv
+- | org
+- | port
+- | +
+- | on my way to org
+Portal: Orgrimmar | can someone port me to org pls
+Portal: Undercity | need port to uc
+
+## Whispers just after your advert
+= reply
+Wants an invite | inv
+Wants an invite | Invite pls!
+Wants an invite | hey can i get an inv please
+Wants an invite | +
+Wants an invite | + 1
+Wants an invite | 123
+Portal wanted | port
+Portal wanted | inv for port pls
+Portal wanted | hi, can I get a portal?
+Portal wanted | how much for a portal
+Portal: Orgrimmar | org
+Portal: Orgrimmar | Org pls
+Portal: Orgrimmar | inv org ty
+Portal: Undercity | hey can you port me to UC?
+Portal: Undercity | org to uc
+Portal: Thunder Bluff | tb?
+Portal: Thunder Bluff | how much for port to thunder bluff
+Mage water | water?
+Mage water | can i buy 2 stacks of water
+Tailor wanted | are you a tailor
+Tailoring: Runecloth Bag | [item:14046:Runecloth Bag]
+Tailoring: Runecloth Bag | how much for [item:14046:Runecloth Bag]
+Tailoring: Runecloth Bag | can you make runecloth bags
+Enchanting: Weapon - Crusader | can you do crusader
+Enchanting: Weapon - Crusader | do you know crusader?
+- | on my way to org
+- | im in org by the bank
+- | ty for the port
+- | thanks!
+- | no ty, got a port already
+- | nvm
+- | inv to guild?
+- | inv for rfc
+- | wanna do brd later
+- | port to dalaran?
+- | port to SW
+- | where is the portal trainer
+- | where are you
+- | how is your tailoring going
+- | WTS port to org
+- | LFM strat, need a mage
+- | can you make [item:12784:Arcanite Reaper]
+- | hello
+- | 5
+= mage horde 41 without UC
+Portal wanted | port pls
+Portal: Orgrimmar | org
+Portal: Undercity (learn Portal: Undercity) | uc pls
+= mage alliance 60
+Portal: Stormwind | sw pls
+Portal: Ironforge | to if
+- | if you can
+= no mage
+Wants an invite | inv pls
+- | org pls
+- | port
+= no reply

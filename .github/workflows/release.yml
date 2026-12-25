@@ -1,0 +1,49 @@
+# Pushing a version tag (for example v1.0.1) builds the add-on zip and uploads it to CurseForge
+# (project ID from the TOC's X-Curse-Project-ID) and to a GitHub release, using the BigWigs packager.
+# Needs the repository secret CF_API_KEY: a CurseForge API token.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # to create the GitHub release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the packager looks back through history for the previous tag
+
+      # nothing is packaged or uploaded unless the checks and offline tests pass
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Checks and tests
+        run: |
+          pip install lupa
+          python tests/run_tests.py
+          python tests/test_window.py
+
+      # Release notes = this version's section of CHANGELOG.md ("## 1.0.1" for tag v1.0.1), not the whole file.
+      # The section starts with its version heading, so the notes say which version they're for.
+      # Falls back to the whole file if there's no section for this version.
+      - name: Release notes for this version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## $version" '$0 == heading { found = 1; print; next } /^## / { if (found) exit } found' \
+            CHANGELOG.md > RELEASE_NOTES.md
+          if ! grep -q '[^[:space:]]' RELEASE_NOTES.md; then cp CHANGELOG.md RELEASE_NOTES.md; fi
+          cat RELEASE_NOTES.md
+
+      - uses: BigWigsMods/packager@v2
+        with:
+          # name files and uploads after the tag alone, without the default "-forever" suffix
+          args: -n "{package-name}-{project-version}:{project-version}"

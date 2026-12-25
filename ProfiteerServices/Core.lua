@@ -22,15 +22,18 @@ local defaults = {
   general = true,  -- watch General
   trade = true,    -- watch Trade
   yell = true,     -- watch Yell
+  whisper = true,  -- watch whispers
   generic = true,  -- show "Enchanter wanted" requests that name no item
   sound = true,
+  soundKey = "whisper", -- which of ns.SOUNDS
+  city = true,     -- close the window when you leave a major city
   log = {},        -- near misses, newest last
   blacklist = {},  -- [name key] = name, players whose requests are never shown
 }
 local LOG_SIZE = 100
 
-ns.CHANNELS = { "general", "trade", "yell" }
-ns.CHANNEL_LABEL = { general = "General", trade = "Trade", yell = "Yell" }
+ns.CHANNELS = { "general", "trade", "yell", "whisper" }
+ns.CHANNEL_LABEL = { general = "General", trade = "Trade", yell = "Yell", whisper = "Whispers" }
 local CHANNEL_LABEL = ns.CHANNEL_LABEL
 
 BINDING_NAME_PROFITEERSERVICES_TOGGLE = "Show or hide the orders window"
@@ -106,44 +109,162 @@ local function TidyLog()
   ns.db.log = kept
 end
 
+-- The game's own sounds, so there are no files to ship.
+ns.SOUNDS = {
+  { key = "whisper", name = "Whisper", kit = 3081 },
+  { key = "coins", name = "Coins", kit = 120 },
+  { key = "auction", name = "Auction house", kit = 5274 },
+  { key = "quest", name = "Quest done", kit = 878 },
+  { key = "ping", name = "Map ping", kit = 3175 },
+  { key = "ready", name = "Ready check", kit = 8960 },
+  { key = "raid", name = "Raid warning", kit = 8959 },
+}
+
+function ns.Sound()
+  for _, s in ipairs(ns.SOUNDS) do
+    if s.key == ns.db.soundKey then return s end
+  end
+  return ns.SOUNDS[1]
+end
+
+-- Cuts off the one before, so trying several in a row doesn't pile them up.
+local lastSound
+function ns.PlayAlert()
+  if lastSound then StopSound(lastSound) end
+  local _, handle = PlaySound(ns.Sound().kit, "Master")
+  lastSound = handle
+end
+
 local function Alert()
+  if ns.List.quiet then return end -- you've left the city
   ns.List.Alert()
-  if ns.db.sound then PlaySound(SOUNDKIT and SOUNDKIT.TELL_MESSAGE or 3081, "Master") end
+  if ns.db.sound then ns.PlayAlert() end
+end
+
+-- Paused: nothing is tracked, so the window doesn't open by itself. It lasts through a /reload (it's saved) and
+-- ends when this character logs in again, or with /pserv resume.
+function ns.Paused()
+  return ns.charDB and ns.charDB.paused or false
+end
+
+function ns.SetPaused(paused)
+  if paused == ns.Paused() then
+    ns.Print(paused and "already paused. To start again: /pserv resume" or "already tracking.")
+    return
+  end
+  ns.charDB.paused = paused or nil
+  ns.Print(paused and "paused until you log in again. To start sooner: /pserv resume" or "tracking requests again.")
+  ns.List.UpdatePause()
+  ns.List.Refresh(true)
 end
 
 function ns.HandleChat(channel, msg, sender, guid)
+  if ns.Paused() or ns.demo then return end
   if IsSecret(msg) or IsSecret(sender) then return end -- Forever hides chat text inside instances
   if type(msg) ~= "string" or type(sender) ~= "string" or sender == "" then return end
   if IsSecret(guid) then guid = nil end
   local key = ns.NameKey(sender)
-  if ns.IsPlayer(key, guid) or ns.InGroup(key, guid) or ns.db.blacklist[key] then return end
+  if ns.IsPlayer(key, guid) then
+    if channel ~= "whisper" then ns.Advert.Heard(msg) end
+    return
+  end
+  if not ns.db[channel] or ns.InGroup(key, guid) or ns.db.blacklist[key] then return end
 
-  local result, reason, forYou = ns.Match.Classify(msg, ns.Book.forMatch)
+  local reply = channel == "whisper" and ns.Advert.IsFresh()
+  local result, reason, forYou = ns.Match.Classify(msg, ns.Book.forMatch, reply)
   if result then
     if result.kind == "generic" and not ns.db.generic then return end
     local zone, zoneTime, zoneFrom = ns.Where.FromChannel(channel, key, guid)
     local _, alert = ns.Orders.Add({ key = key, sender = sender, guid = guid, channel = channel, msg = msg,
-      result = result, zone = zone, zoneTime = zoneTime, zoneFrom = zoneFrom })
+      reply = reply, result = result, zone = zone, zoneTime = zoneTime, zoneFrom = zoneFrom })
     if alert then Alert() end
-  elseif forYou then
+  elseif forYou and (reply or channel ~= "whisper") then -- your other whispers are none of the log's business
     AddNearMiss(channel, sender, msg, reason)
   end
 end
 
--- /pserv demo: a few made-up orders, to see the window without waiting for real ones. Their buttons
--- don't invite, whisper or look anyone up.
-local function Demo()
-  local mine = ns.Where.MyZone()
-  local samples = {
-    { "Demo Tailor", "trade", "LF tailor for a bag, have mats", "tailoring", "Tailor wanted" },
-    { "Demo Smith", "trade", "WTB blacksmith for a sword, tip 5g", "blacksmithing", "Blacksmith wanted", "Ironforge" },
-    { "Demo Enchanter", "general", "LF enchanter crusader, my mats", "enchanting", "Enchanting: Weapon - Crusader", mine },
-  }
-  for _, d in ipairs(samples) do
-    ns.Orders.Add({ key = "demo:" .. d[1], sender = d[1], channel = d[2], msg = d[3], zone = d[6], demo = true,
-      result = { prof = d[4], kind = "generic", label = d[5] } })
+-- /pserv demo: made-up requests and customers, for a look around or a screenshot. Your own are put aside and
+-- chat isn't read until you type it again (or /reload). Nothing made up is saved, and the rows' buttons don't
+-- invite, whisper or look anyone up.
+local CLASS = { mage = "ff3fc7eb", warrior = "ffc69b6d", priest = "ffffffff", rogue = "fffff468", druid = "ffff7c0a",
+                hunter = "ffaad372", warlock = "ff8788ee" }
+
+local function DemoCustomers(cities)
+  local MINUTE, DAY = 60, 24 * 60 * 60
+  local list = {}
+  -- how long ago, name, class, service, label, gold, silver
+  for _, d in ipairs({
+    { 24 * DAY, "Orla Finch", "druid", "enchanting", "Enchanting: Weapon - Crusader", 12, 0 },
+    { 19 * DAY, "Tobin Marsh", "rogue", "portal", "Portal: " .. cities[2].name, 1, 0 },
+    { 12 * DAY, "Greta Hollow", "priest", "tailoring", "Tailoring: Mooncloth Bag", 15, 0 },
+    { 5 * DAY, "Pell Ashdown", "hunter", "enchanting", "Enchanting: Boots - Speed", 5, 0 },
+    { 4 * DAY, "Wren Copper", "warlock", "water", "Mage water", 0, 80 },
+    { 3 * DAY, "Dory Quill", "warrior", "portal", "Portal: " .. cities[1].name, 2, 0 },
+    { DAY, "Hamish Reed", "druid", "tailoring", "Tailoring: Runecloth Bag", 3, 50 },
+    { 95 * MINUTE, "Lottie Vane", "priest", "enchanting", "Enchanting: Weapon - Crusader", 10, 0 },
+    { 70 * MINUTE, "Corwin Pike", "warlock", "portal", "Portal: " .. cities[2].name, 1, 50 },
+    { 52 * MINUTE, "Isla Thorne", "rogue", "portal", "Portal: " .. cities[1].name, 0, 0 },
+    { 38 * MINUTE, "Rufus Bell", "hunter", "tailoring", "Tailoring: Runecloth Bag", 4, 25 },
+    { 21 * MINUTE, "Maeve Stone", "druid", "water", "Mage water", 1, 0 },
+    { 6 * MINUTE, "Edda Frost", "priest", "blacksmithing", "Blacksmithing: Thorium Shield Spike", 7, 50 },
+    { 3 * MINUTE, "Jonas Wick", "warrior", "tailoring", "Tailoring: Runecloth Bag", 0, 0 },
+  }) do
+    local t = time() - d[1]
+    if d[1] < DAY then t = math.max(t, ns.Tips.Since("today")) end -- just after midnight they're still today's
+    list[#list + 1] = { t = t, last = t, key = "demo:" .. d[2], name = d[2], color = CLASS[d[3]], service = d[4],
+      label = d[5], paid = d[6] * 10000 + d[7] * 100, demo = true }
   end
-  Alert()
+  return list
+end
+
+local function DemoOrders(cities, customers)
+  local here = ns.Where.MyZone()
+  local to = here == cities[1].name and cities[2] or cities[1] -- not a portal to where you are
+  local function ItemIcon(item) return C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item) or nil end
+  local function Craft(prof, label, id, item)
+    return { prof = prof, kind = "named", label = label,
+             recipe = { id = id, item = item, icon = item and ItemIcon(item) } }
+  end
+  local list = {}
+  -- how long ago, name, class, channel, message, zone, result, their entry in the history
+  for _, d in ipairs({
+    { 9, "Nell Harrow", "warrior", "whisper", to.name:lower() .. " pls", here,
+      { prof = "mage", kind = "portal", spell = to.spell, label = "Portal: " .. to.name } },
+    { 34, "Silas Moor", "rogue", "trade", "LF enchanter Crusader, have mats, tip 10g", nil,
+      Craft("enchanting", "Enchanting: Weapon - Crusader", 20034) },
+    { 71, "Ivy Larkin", "druid", "general", "any mage for portal to " .. cities[3].name:lower() .. "?", to.name,
+      { prof = "mage", kind = "portal", spell = cities[3].spell, learn = { "Portal: " .. cities[3].name },
+        label = "Portal: " .. cities[3].name } },
+    { 180, "Jonas Wick", "warrior", "trade", "WTB [Runecloth Bag] x2, my mats", here,
+      Craft("tailoring", "Tailoring: Runecloth Bag", 18405, 14046), customers[#customers] },
+    { 245, "Edda Frost", "priest", "trade", "need a BS for [Thorium Shield Spike]", here,
+      Craft("blacksmithing", "Blacksmithing: Thorium Shield Spike", 16623, 12645), customers[#customers - 1] },
+  }) do
+    list[#list + 1] = { key = "demo:" .. d[2], name = d[2], sender = d[2], color = CLASS[d[3]], channel = d[4],
+      msg = d[5], zone = d[6], zoneTime = GetTime() - d[1], result = d[7], job = d[8], status = d[8] and "grouped",
+      time = GetTime() - d[1], demo = true }
+  end
+  return list
+end
+
+local function Demo()
+  ns.demo = not ns.demo
+  local customers, orders
+  if ns.demo then
+    local cities = ns.CITIES[UnitFactionGroup("player")] or ns.CITIES.Horde
+    customers = DemoCustomers(cities)
+    orders = DemoOrders(cities, customers)
+  end
+  ns.Tips.SetDemo(customers)
+  ns.Orders.SetDemo(orders)
+  ns.List.Show()
+  ns.List.Refresh(true)
+  ns.List.UpdateTips()
+  ns.History.Refresh()
+  ns.Options.Refresh()
+  ns.Print(ns.demo
+    and "demo on: everything shown is made up, and chat isn't being read. Type /pserv demo again to end it."
+    or "demo off: your own requests and history are back.")
 end
 
 ---------------------------------------------------------------------------
@@ -178,6 +299,7 @@ local function Status()
     ns.Print("no crafting professions on this character, so there's nothing to watch for.")
     return
   end
+  if ns.Paused() then ns.Print("|cffff9933paused|r. To start again: /pserv resume") end
   local watching = {}
   for _, ch in ipairs(ns.CHANNELS) do
     if ns.db[ch] then watching[#watching + 1] = CHANNEL_LABEL[ch] end
@@ -209,7 +331,8 @@ local function ShowLog(arg)
     return
   end
   local count = tonumber(arg) or 15
-  ns.Print(("last %d of %d lines that sounded like they were for you but were dropped:"):format(math.min(count, #log), #log))
+  ns.Print(("last %d of %d lines that sounded like they were for you but were dropped:")
+    :format(math.min(count, #log), #log))
   for i = math.max(1, #log - count + 1), #log do
     local e = log[i]
     DEFAULT_CHAT_FRAME:AddMessage(("  |cff888888%s %s|r %s: \"%s\" |cffff9933(%s)|r%s"):format(
@@ -245,8 +368,11 @@ end
 local function Toggle(key)
   ns.db[key] = not ns.db[key]
   local labels = { general = "Watching General", trade = "Watching Trade", yell = "Watching Yell",
-                   generic = "Showing requests that name no item", sound = "Sound on a new order" }
+                   whisper = "Watching whispers",
+                   generic = "Showing requests that name no item", sound = "Sound on a new order",
+                   city = "Closing the window when you leave a city" }
   ns.Print(labels[key] .. ": " .. (ns.db[key] and "|cff40c040on|r" or "|cffff4040off|r"))
+  if key == "city" then ns.List.quiet = false end
   ns.Options.Refresh()
 end
 
@@ -259,8 +385,14 @@ SlashCmdList.PROFITEERSERVICES = function(input)
     ns.List.Toggle()
   elseif cmd == "settings" or cmd == "options" then
     ns.Options.Toggle()
+  elseif cmd == "history" then
+    if rest == "" then ns.History.Toggle() else ns.History.Show(rest) end
   elseif cmd == "status" then
     Status()
+  elseif cmd == "pause" then
+    ns.SetPaused(true)
+  elseif cmd == "resume" then
+    ns.SetPaused(false)
   elseif cmd == "demo" then
     Demo()
   elseif cmd == "reset" then
@@ -281,7 +413,8 @@ SlashCmdList.PROFITEERSERVICES = function(input)
     Blacklist(rest)
   elseif cmd == "log" then
     ShowLog(rest:lower())
-  elseif cmd == "general" or cmd == "trade" or cmd == "yell" or cmd == "generic" or cmd == "sound" then
+  elseif cmd == "general" or cmd == "trade" or cmd == "yell" or cmd == "whisper" or cmd == "generic" or cmd == "sound"
+    or cmd == "city" then
     Toggle(cmd)
   elseif cmd == "debug" then
     ns.db.debug = not ns.db.debug
@@ -291,15 +424,18 @@ SlashCmdList.PROFITEERSERVICES = function(input)
     for _, l in ipairs({
       "  /pserv - show or hide the orders window",
       "  /pserv settings - your advert, what to watch and the blacklist",
+      "  /pserv history [name] - your tips, and who has paid",
+      "  /pserv pause | resume - stop tracking until your next login, or start again now",
       "  /pserv status - your professions and what's being watched",
-      "  /pserv demo - show some made-up orders",
+      "  /pserv demo - made-up requests and customers, for a look around; again to end it",
       "  /pserv reset - put the window back in the middle",
       "  /pserv test <line> - check what a chat line would count as",
       "  /pserv log [number|clear] - lines for your professions that were dropped, and why",
       "  /pserv blacklist [remove <name>] - players whose requests are never shown",
-      "  /pserv general | trade | yell - watch that channel or not",
+      "  /pserv general | trade | yell | whisper - watch that channel or not",
       "  /pserv generic - show requests that name no item (\"Enchanter wanted\") or not",
       "  /pserv sound - sound on a new order",
+      "  /pserv city - close the window when you leave a city or not",
     }) do DEFAULT_CHAT_FRAME:AddMessage(l) end
   end
 end
@@ -310,19 +446,16 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 ev:SetScript("OnEvent", function(_, event, ...)
   if event == "CHAT_MSG_CHANNEL" then
     local msg, sender, _, _, _, _, zoneChannelID, _, baseName, _, _, guid = ...
     local kind = ChannelKind(baseName, zoneChannelID)
-    if kind and ns.db[kind] then
-      ns.HandleChat(kind, msg, sender, guid)
-    end
-  elseif event == "CHAT_MSG_YELL" then
-    if ns.db.yell then
-      local msg, sender, _, _, _, _, _, _, _, _, _, guid = ...
-      ns.HandleChat("yell", msg, sender, guid)
-    end
+    if kind then ns.HandleChat(kind, msg, sender, guid) end
+  elseif event == "CHAT_MSG_YELL" or event == "CHAT_MSG_WHISPER" then
+    local msg, sender, _, _, _, _, _, _, _, _, _, guid = ...
+    ns.HandleChat(event == "CHAT_MSG_YELL" and "yell" or "whisper", msg, sender, guid)
   elseif event == "ADDON_LOADED" and ... == ADDON_NAME then
     ProfiteerServicesDB = ProfiteerServicesDB or {}
     for k, v in pairs(defaults) do
@@ -334,9 +467,17 @@ ev:SetScript("OnEvent", function(_, event, ...)
     ns.db = ProfiteerServicesDB
     ns.charDB = ProfiteerServicesCharDB
     TidyLog()
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- a real login ends a pause; a /reload or a loading screen doesn't
+    local initialLogin = ...
+    if initialLogin and ns.charDB then
+      ns.charDB.paused = nil
+      ns.List.UpdatePause()
+    end
   elseif event == "PLAYER_LOGIN" then
     pcall(ev.RegisterEvent, ev, "CHAT_MSG_CHANNEL")
     pcall(ev.RegisterEvent, ev, "CHAT_MSG_YELL")
+    pcall(ev.RegisterEvent, ev, "CHAT_MSG_WHISPER")
     C_Timer.NewTicker(1, ns.List.Tick)
     C_Timer.After(8, UnreadReminder)
   end

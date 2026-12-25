@@ -60,8 +60,11 @@ local mages = {
                       known = { Stormwind = true, Ironforge = true, Darnassus = true } },
 }
 local mage
+local rank = 300 -- "= skill 210" changes it, for every profession
 
 return {
+  setRank = function(value) rank = value end,
+  rank = function(key) return has[key] and rank or nil end,
   setMage = function(name)
     mage = name and (mages[name] or error("no such mage: " .. name)) or nil
   end,

@@ -120,19 +120,32 @@ ns.RECRUIT_PHRASES = { "our guild", "join us", "join our", "guild is" }
 ns.MAGE_WORDS = { "mage", "mages", "port", "ports", "portal", "portals", "teleport", "tp" }
 
 ---------------------------------------------------------------------------
+-- Crafting stations a crafter puts down at a campfire, and the skill it takes ("Requires Tailoring (300)" on the
+-- item). The sewing machine is a leatherworker's and the loom a tailor's, but people mix them up, so the skill is
+-- checked for whichever profession they asked for.
+---------------------------------------------------------------------------
+ns.STATIONS = {
+  ["loom"] = 300, ["sewing machine"] = 300, ["master forge"] = 300, ["arcane forge"] = 300,
+  ["alchemy lab"] = 300, ["alchemy laboratory"] = 300, ["iron oven"] = 300, ["anarchists workbench"] = 300,
+  ["spinning wheel"] = 140, ["tanning rack"] = 125,
+}
+
+---------------------------------------------------------------------------
 -- Mages: portals and water. Levels and spells checked for Forever (Warcraft Tavern's portal guide, method.gg).
 ---------------------------------------------------------------------------
 -- "if" is Ironforge only next to a portal word or "to" (see Match.lua)
 ns.CITIES = {
   Horde = {
-    { name = "Orgrimmar", spell = 11417, level = 40, words = { "org", "orgri", "orgrimmar", "ogrimmar", "orgrimar", "og" } },
+    { name = "Orgrimmar", spell = 11417, level = 40,
+      words = { "org", "orgri", "orgrimmar", "ogrimmar", "orgrimar", "og" } },
     { name = "Undercity", spell = 11418, level = 40, words = { "uc", "undercity", "under city" } },
     { name = "Thunder Bluff", spell = 11420, level = 50, words = { "tb", "thunderbluff", "thunder bluff" } },
   },
   Alliance = {
     { name = "Stormwind", spell = 10059, level = 40, words = { "sw", "stormwind", "storm wind" } },
     { name = "Ironforge", spell = 11416, level = 40, words = { "if", "ironforge", "iron forge" } },
-    { name = "Darnassus", spell = 11419, level = 50, words = { "darn", "darna", "darnassus", "darnasus", "darnassuss" } },
+    { name = "Darnassus", spell = 11419, level = 50,
+      words = { "darn", "darna", "darnassus", "darnasus", "darnassuss" } },
   },
 }
 ns.PORTAL_WORDS = { "port", "ports", "portal", "portals", "teleport", "tp" }
@@ -152,6 +165,23 @@ ns.MAGE_FILLER = { "a", "an", "the", "some", "any", "mage", "mages", "for", "of"
                    "with", "able", "in", "at", "from", "quick", "fast", "cheap", "city", "main", "got", "have", "has",
                    "get", "stack", "stacks", "x", "food", "and", "lvl", "level", "conjured", "crystal", "fresh",
                    "my", "way", "one", "two", "free", "please", "pls", "plz" }
+
+---------------------------------------------------------------------------
+-- Whispers just after your advert: "inv", "org pls", "uc?". There's no asking word in them, so they count when
+-- nothing else is said: every word has to be on this list (or be a portal word, or a city).
+---------------------------------------------------------------------------
+ns.INVITE_WORDS = { "inv", "invite", "invites", "invit", "invt" }
+ns.REPLY_FILLER = { "a", "an", "the", "i", "im", "id", "me", "us", "my", "u", "you", "ya", "can", "could", "may",
+                    "would", "like", "get", "have", "take", "go", "send", "want", "need", "lf", "wtb", "to", "for",
+                    "and", "plus", "one", "pls", "plz", "please", "ty", "thx", "thanks", "hi", "hey", "hello",
+                    "yo", "hiya", "mate", "bro", "man", "sir", "friend", "yes", "yeah", "yep", "ok", "now", "here",
+                    "ready", "still", "up" }
+-- a whisper that starts with one of these is an answer or a thank you, not a request
+ns.REPLY_NOT_FIRST = { "no", "nah", "nvm", "nevermind", "ty", "tyvm", "tysm", "thx", "thanks", "thank", "np",
+                       "lol", "gz" }
+ns.REPLY_NOT = { "already", "nvm", "nevermind", "anymore" }
+-- asking about something, unless it's "how much"
+ns.REPLY_ABOUT = { "where", "how", "when", "why", "trainer", "trainers" }
 
 -- shown on rows like a profession, but not a profession the game lists
 ns.PROF_BY_KEY.mage = { key = "mage", name = "Mage", noun = "Mage", icon = "Interface\\Icons\\INV_Staff_13" }

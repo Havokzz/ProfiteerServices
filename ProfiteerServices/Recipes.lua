@@ -2,7 +2,8 @@
 --
 -- Professions come from the game at any time. Recipes only while a profession window is open (a
 -- Forever client limit), so each profession is read when you open it and saved per character:
---   ProfiteerServicesCharDB.recipes[key] = { scanned = time(), recipes = { [recipeID] = { name, item, icon } } }
+--   ProfiteerServicesCharDB.recipes[key] = { scanned = time(), recipes = { [recipeID] = { name, item, icon } },
+--     link = the clickable [Enchanting] link others can open, for the advert; false if it can't be linked }
 -- Enchants are kept (unlike Profiteer's crafting tab): they're the most common order. They make no
 -- item, so their links in chat are matched by recipe ID.
 -- Adapted from Profiteer's Recipes.lua (Auctionator_VendorSniper).
@@ -130,7 +131,16 @@ function Book.Mine(force)
   return mine
 end
 
+function Book.Rank(key)
+  local p = Book.Mine()[key]
+  return p and tonumber(p.rank) or nil
+end
 function Book.Has(key) return Book.Mine()[key] ~= nil end
+-- The profession's chat link; nil until its window has been opened, false if the game has none for it.
+function Book.Link(key)
+  local d = Saved()[key]
+  return d and d.link
+end
 function Book.Scanned(key) local d = Saved()[key]; return d and d.scanned and true or false end
 function Book.Count(key) local l = lists[key]; return l and #l or 0 end
 
@@ -187,13 +197,18 @@ local function Capture()
 
   local saved = Saved()
   local before = saved[p.key] and saved[p.key].count or 0
-  saved[p.key] = { scanned = time(), count = count, recipes = recipes }
+  local link = Safe(C.GetTradeSkillListLink)
+  if type(link) ~= "string" or link == "" then link = false end
+  local oldLink = saved[p.key] and saved[p.key].link
+  saved[p.key] = { scanned = time(), count = count, recipes = recipes, link = link }
+  if link and oldLink and link ~= oldLink then ns.Advert.ReplaceLink(oldLink, link) end
   Book.Rebuild()
   mineTime = -1e9
   if count ~= before then
     ns.Print(("read your %s: %d recipe%s."):format(p.name, count, count == 1 and "" or "s"))
   end
   ns.Orders.Recheck()
+  ns.Options.Refresh()
 end
 
 -- The list updates several times while the window opens, so read once it settles.
@@ -250,6 +265,7 @@ end
 ---------------------------------------------------------------------------
 Book.forMatch = {
   has = Book.Has,
+  rank = Book.Rank,
   scanned = Book.Scanned,
   byItem = function(id) return byItem[id] end,
   bySpell = function(id) return bySpell[id] end,

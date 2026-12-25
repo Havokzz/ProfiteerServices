@@ -12,10 +12,10 @@ local List = {}
 ns.List = List
 local UI, T = ns.UI, ns.Theme
 
-local WIDTH, HEIGHT = 440, 250
+local WIDTH, HEIGHT = 440, 274
 local TITLE, ROW = UI.TITLE, 40
 
-local frame, box, empty, flash, post
+local frame, box, empty, flash, post, pause, tips
 local waiting = false -- changes held back while the mouse is over the rows
 
 local function Age(seconds)
@@ -31,13 +31,20 @@ local function RowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_BOTTOMLEFT")
   GameTooltip:SetText(o.name, 1, 1, 1)
   GameTooltip:AddLine(o.msg, 1, 0.82, 0, true)
-  GameTooltip:AddLine("Heard in " .. (ns.CHANNEL_LABEL[o.channel] or o.channel), unpack(T.muted))
+  GameTooltip:AddLine(o.channel == "whisper" and "Whispered you"
+    or "Heard in " .. (ns.CHANNEL_LABEL[o.channel] or o.channel), unpack(T.muted))
+  if o.job then
+    local job, paid = o.job, ns.Tips.HasPaid(o.job)
+    GameTooltip:AddLine(job.paid > 0 and "Paid you " .. UI.Coins(job.paid) or paid and "Paid you" or "Hasn't paid you",
+      unpack(T[paid and "paid" or "unpaid"]))
+  end
   if o.whoFailed then
     GameTooltip:AddLine("Last location check: " .. o.whoFailed, T.away[1], T.away[2], T.away[3], true)
   end
   GameTooltip:AddLine("Click to look up their location, right-click for options", unpack(T.muted))
   if o.result.learn then
-    GameTooltip:AddLine("You're high enough level for this, but haven't learned " .. table.concat(o.result.learn, " or ")
+    GameTooltip:AddLine("You're high enough level for this, but haven't learned "
+      .. table.concat(o.result.learn, " or ")
       .. ". The portal trainer in that city teaches it.", T.away[1], T.away[2], T.away[3], true)
   end
   if o.result.unread then
@@ -97,13 +104,23 @@ local function PostTooltip(button)
   GameTooltip:Show()
 end
 
+local function PauseTooltip(button)
+  GameTooltip:SetOwner(button, "ANCHOR_BOTTOMLEFT")
+  GameTooltip:SetText(ns.Paused() and "Paused" or "Stop tracking requests", 1, 1, 1)
+  GameTooltip:AddLine("Until you log in again, or type /pserv resume.", nil, nil, nil, true)
+  GameTooltip:Show()
+end
+
 ---------------------------------------------------------------------------
 -- Right-click menu
 ---------------------------------------------------------------------------
-local function Whisper(order)
-  if order.demo then return end
+function ns.Whisper(name)
   local tell = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell
-  if tell then tell(order.sender) end
+  if tell then tell(name) end
+end
+
+local function Whisper(order)
+  if not order.demo then ns.Whisper(order.sender) end
 end
 
 -- The menu keeps the order, not the row: the list may move on while it's open.
@@ -116,6 +133,12 @@ local function OpenMenu(order)
       ns.Orders.Invite(order)
     end):SetEnabled(order.status ~= "grouped" and not order.result.learn)
     menu:CreateButton("Look up location", function() ns.Where.Check(order) end)
+    local job = order.job
+    if job and job.paid == 0 then
+      menu:CreateButton(job.byHand and "Mark as not paid" or "Mark as paid", function()
+        ns.Tips.SetPaid(job, not job.byHand)
+      end)
+    end
     menu:CreateDivider()
     menu:CreateButton("Dismiss request", function() ns.Orders.Dismiss(order) end)
     menu:CreateButton("Blacklist player", function() ns.Orders.Blacklist(order) end)
@@ -181,9 +204,17 @@ local function CreateRow(row)
 
   local invite = UI.Button(row, 62, 22)
   invite:SetPoint("RIGHT", dismiss, "LEFT", -4, 0)
-  SetClicks(invite, row, function() ns.Orders.Invite(row.order); List.UpdateRows() end)
+  SetClicks(invite, row, function()
+    if row.payment then return ns.History.Show(row.order.name) end
+    ns.Orders.Invite(row.order)
+    List.UpdateRows()
+  end)
   invite:HookScript("OnEnter", function(self)
-    if row.order.status == "invited" then SimpleTooltip(self, "Click to invite again") end
+    if row.payment then
+      local job = row.order.job
+      SimpleTooltip(self, (job.paid > 0 and "Paid you " .. UI.Coins(job.paid) or row.payment == "paid" and "Paid you"
+        or "Hasn't paid you") .. "\nClick to see them in the history")
+    elseif row.order.status == "invited" then SimpleTooltip(self, "Click to invite again") end
   end)
   invite:HookScript("OnLeave", GameTooltip_Hide)
   row.invite = invite
@@ -229,6 +260,8 @@ local BUTTON = {
   none = { "Invite", "primary" },
   invited = { "Invited", "default" },
   grouped = { "In group", "default" },
+  paid = { "Paid", "paid" },
+  unpaid = { "Not paid", "unpaid" },
 }
 
 local function FillRow(row)
@@ -253,9 +286,16 @@ local function FillRow(row)
   local alpha = learn and 0.45 or 1
   for _, part in ipairs({ row.icon, row.name, row.want, row.zone, row.age }) do part:SetAlpha(alpha) end
 
-  local look = BUTTON[o.status or "none"]
+  -- a customer's button says whether they've paid
+  row.payment = nil
+  if o.job and ns.Tips.HasPaid(o.job) then
+    row.payment = "paid"
+  elseif o.job and o.status == "grouped" then
+    row.payment = "unpaid"
+  end
+  local look = BUTTON[row.payment or o.status or "none"]
   row.invite:SetText(look[1])
-  row.invite:SetEnabled(o.status ~= "grouped" and not learn)
+  row.invite:SetEnabled(row.payment ~= nil or (o.status ~= "grouped" and not learn))
   row.invite:SetStyle(look[2])
 end
 
@@ -278,6 +318,7 @@ local function Place()
 end
 
 local function EmptyText()
+  if ns.Paused() then return "Paused until you log in again.\nTo start sooner, type /pserv resume" end
   local services, channels = ns.Book.Services(), {}
   for _, ch in ipairs(ns.CHANNELS) do
     if ns.db[ch] then channels[#channels + 1] = ns.CHANNEL_LABEL[ch] end
@@ -300,27 +341,21 @@ local function Create()
 
   local bar = CreateFrame("Frame", nil, frame)
   bar:SetPoint("TOPLEFT", 1, -1)
-  bar:SetPoint("TOPRIGHT", -170, -1) -- the buttons are to the right of it
+  bar:SetPoint("TOPRIGHT", -284, -1) -- the buttons are to the right of it
   bar:SetHeight(TITLE - 2)
   bar:EnableMouse(true)
   bar:RegisterForDrag("LeftButton")
   bar:SetScript("OnDragStart", function() frame:StartMoving() end)
   bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing(); SavePosition() end)
 
-  local gear = CreateFrame("Button", nil, frame)
-  gear:SetSize(18, 18)
-  gear:SetPoint("RIGHT", frame.close, "LEFT", -2, 0)
-  local cog = gear:CreateTexture(nil, "ARTWORK")
-  cog:SetAllPoints()
-  cog:SetTexture("Interface\\Buttons\\UI-OptionsButton")
-  cog:SetAlpha(0.8)
-  gear:SetScript("OnEnter", function(self) cog:SetAlpha(1); SimpleTooltip(self, "Settings") end)
-  gear:SetScript("OnLeave", function() cog:SetAlpha(0.8); GameTooltip:Hide() end)
-  gear:SetScript("OnClick", function() ns.Options.Toggle() end)
-  frame.gear = gear
+  local settings = UI.Button(frame, 66, 20)
+  settings:SetPoint("RIGHT", frame.close, "LEFT", -2, 0)
+  settings:SetText("Settings")
+  settings:SetScript("OnClick", function() ns.Options.Toggle() end)
+  frame.settings = settings
 
   post = UI.Button(frame, 110, 20)
-  post:SetPoint("RIGHT", gear, "LEFT", -8, 0)
+  post:SetPoint("RIGHT", settings, "LEFT", -6, 0)
   post:SetMotionScriptsWhileDisabled(true)
   post:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   post:SetScript("OnClick", function(_, mouse)
@@ -330,10 +365,18 @@ local function Create()
   post:HookScript("OnLeave", GameTooltip_Hide)
   frame.post = post
 
+  pause = UI.Button(frame, 60, 20)
+  pause:SetPoint("RIGHT", post, "LEFT", -6, 0)
+  pause:SetMotionScriptsWhileDisabled(true)
+  pause:SetScript("OnClick", function() ns.SetPaused(true) end)
+  pause:HookScript("OnEnter", PauseTooltip)
+  pause:HookScript("OnLeave", GameTooltip_Hide)
+  frame.pause = pause
+
   -- the scroll box needs its size before it's set up, or its rows are never drawn
   box = CreateFrame("Frame", nil, frame, "WowScrollBoxList")
   box:SetPoint("TOPLEFT", 4, -TITLE - 2)
-  box:SetPoint("BOTTOMRIGHT", -18, 6)
+  box:SetPoint("BOTTOMRIGHT", -18, 30)
   UI.ScrollList(frame, box, ROW, function(row, order)
     if not row.made then CreateRow(row) end
     row.order = order
@@ -341,6 +384,15 @@ local function Create()
     row.stripe:SetShown(index ~= nil and index % 2 == 0)
     FillRow(row)
   end)
+
+  tips = UI.Text(frame, nil, "muted")
+  tips:SetPoint("BOTTOMLEFT", 10, 10)
+  frame.tips = tips
+  local history = UI.Button(frame, 66, 20)
+  history:SetPoint("BOTTOMRIGHT", -6, 6)
+  history:SetText("History")
+  history:SetScript("OnClick", function() ns.History.Toggle() end)
+  frame.history = history
 
   empty = UI.Text(frame, "GameFontHighlight", "muted")
   empty:SetPoint("CENTER", box)
@@ -359,7 +411,12 @@ local function Create()
   fade:SetToAlpha(0)
   fade:SetDuration(0.8)
 
-  frame:SetScript("OnShow", function() List.UpdatePost(); List.Refresh(true) end)
+  frame:SetScript("OnShow", function()
+    List.UpdatePost()
+    List.UpdatePause()
+    List.Refresh(true)
+    List.UpdateTips()
+  end)
   Place()
 end
 
@@ -371,9 +428,24 @@ function List.UpdatePost()
   post:SetEnabled(not wait)
 end
 
+function List.UpdatePause()
+  if not frame then return end
+  pause:SetText(ns.Paused() and "Paused" or "Pause")
+  pause:SetEnabled(not ns.Paused())
+end
+
 -- Redraws the rows in place: ages, locations, buttons.
 function List.UpdateRows()
   if frame and frame:IsShown() then box:ForEachFrame(FillRow) end
+end
+
+-- Today's tips at the bottom, and the rows' Paid buttons.
+function List.UpdateTips()
+  if not frame or not frame:IsShown() then return end
+  local sum, _, customers, unpaid = ns.Tips.Totals("today")
+  tips:SetText(customers == 0 and "No customers today" or "Today: |cffffffff" .. UI.Coins(sum) .. "|r"
+    .. (unpaid > 0 and ("   |cffff9933%d not paid|r"):format(unpaid) or ""))
+  List.UpdateRows()
 end
 
 -- Shows the current orders. Held back while the mouse is over the rows, unless forced (your own click).
@@ -393,6 +465,7 @@ function List.Refresh(force)
 end
 
 function List.Show()
+  List.quiet = false -- opened by hand after leaving a city: it behaves as usual again
   if not frame then Create() end
   frame:Show()
 end
@@ -414,11 +487,33 @@ function List.ResetPosition()
   Place()
 end
 
+-- Leaving a major city closes the window, and requests don't open it again (List.quiet) until you're back in one
+-- or open it yourself. A few seconds' grace, for walking in and out of the gate.
+local GRACE = 3
+local wasInCity, outside = false, 0
+
+local function CheckCity()
+  local inCity = ns.Where.InCity()
+  if inCity then
+    wasInCity, outside, List.quiet = true, 0, false
+  elseif inCity == false and wasInCity then
+    outside = outside + 1
+    if outside < GRACE then return end
+    wasInCity, outside = false, 0
+    if ns.db.city and not ns.demo then
+      if frame then frame:Hide() end
+      List.quiet = true
+    end
+  end
+end
+
 function List.Tick()
   ns.Orders.Prune()
+  CheckCity()
   if not frame or not frame:IsShown() then return end
   List.UpdatePost()
-  if waiting and not box:IsMouseOver() then List.Refresh() else List.UpdateRows() end
+  if waiting and not box:IsMouseOver() then List.Refresh() end
+  List.UpdateTips()
 end
 
 -- the addon compartment button and the key binding

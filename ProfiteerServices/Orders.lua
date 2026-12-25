@@ -1,7 +1,9 @@
 -- Profiteer Services: the orders being shown, one per customer, newest first.
 --
 -- An order: { key, sender, guid, name, channel, msg, result (from Match.Classify), time = last heard,
---             zone / zoneTime / zoneFrom = "guild" | "friends" | nil (Where.lua), status = nil | "invited" | "grouped", demo = true for /pserv demo }
+--             zone / zoneTime / zoneFrom = "guild" | "friends" | nil (Where.lua), status = nil | "invited" | "grouped",
+--             demo = true for /pserv demo,
+--             job = their entry in Tips.lua once they're a customer }
 -- The same table is kept when a customer posts again, so a row on screen always shows the current order.
 
 local _, ns = ...
@@ -76,7 +78,8 @@ function Orders.Find(key)
 end
 
 -- Adds an order, or updates the customer's existing one and moves it to the top. info has key, sender,
--- guid, channel, msg, result, zone, zoneTime. Returns the order and whether it's worth an alert, or nil if you
+-- guid, channel, msg, reply (it answers your advert), result, zone, zoneTime.
+-- Returns the order and whether it's worth an alert, or nil if you
 -- dismissed the same request a moment ago.
 function Orders.Add(info)
   local now = GetTime()
@@ -96,12 +99,14 @@ function Orders.Add(info)
     if old.spell and not old.learn and info.result.kind == "portal" and not info.result.spell then
       info.result = old
     end
+    -- and "inv" after "org pls" is still the portal
+    if info.result.kind == "invite" and not old.learn then info.result = old end
     alert = alert and old.label ~= info.result.label
   else
     o = { key = info.key, name = ns.DisplayName(info.sender) }
   end
   o.sender, o.guid, o.channel, o.msg, o.result = info.sender, info.guid, info.channel, info.msg, info.result
-  o.time, o.demo = now, info.demo
+  o.time, o.demo, o.reply = now, info.demo, info.reply
   local zoneTime = info.zoneTime or now
   if info.zone and zoneTime >= (o.zoneTime or 0) then
     o.zone, o.zoneTime, o.zoneFrom, o.whoFailed = info.zone, zoneTime, info.zoneFrom, nil
@@ -110,6 +115,21 @@ function Orders.Add(info)
   while #Orders.list > MAX_ORDERS do table.remove(Orders.list) end
   Changed()
   return o, alert
+end
+
+-- Shows these made-up orders instead of yours, which come back with nil.
+local aside
+function Orders.SetDemo(orders)
+  if orders then
+    aside = {}
+    for i, o in ipairs(Orders.list) do aside[i] = o end
+  end
+  wipe(Orders.list)
+  for i, o in ipairs(orders or aside or {}) do Orders.list[i] = o end
+  if not orders then
+    aside = nil
+    Orders.CheckGroup() -- people may have joined or left meanwhile
+  end
 end
 
 function Orders.Remove(order)
@@ -152,7 +172,7 @@ function Orders.Prune()
   local now, removed = GetTime(), false
   for i = #Orders.list, 1, -1 do
     local o = Orders.list[i]
-    if not o.status and now - o.time > EXPIRE then
+    if not o.status and not o.demo and now - o.time > EXPIRE then
       table.remove(Orders.list, i)
       removed = true
     end
@@ -172,7 +192,9 @@ function Orders.CheckGroup()
       local inGroup = ns.InGroup(o.key, o.guid)
       if inGroup and o.status ~= "grouped" then
         o.status, changed = "grouped", true
+        ns.Tips.Start(o)
       elseif not inGroup and o.status == "grouped" then
+        if o.job then o.job.last = time() end
         table.remove(Orders.list, i)
         changed = true
       end
@@ -188,7 +210,7 @@ function Orders.Recheck()
   for i = #Orders.list, 1, -1 do
     local o = Orders.list[i]
     if (o.result.unread or o.result.learn) and not o.demo then
-      local result = ns.Match.Classify(o.msg, ns.Book.forMatch)
+      local result = ns.Match.Classify(o.msg, ns.Book.forMatch, o.reply)
       if result then
         o.result = result
       elseif not o.status then

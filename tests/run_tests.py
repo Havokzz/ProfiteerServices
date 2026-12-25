@@ -46,6 +46,7 @@ def main():
 
     classify = ns.Match.Classify
     passed = failed = 0
+    reply = False  # "= reply": the lines are whispers just after your advert
     with open(os.path.join(HERE, "lines.txt"), encoding="utf-8") as f:
         for number, raw in enumerate(f, 1):
             raw = raw.rstrip("\n")
@@ -53,11 +54,17 @@ def main():
                 continue
             if raw.startswith("= "):  # "= mage horde 60", "= no mage"
                 who = raw[2:].strip()
+                if who.startswith("skill "):
+                    book.setRank(int(who[6:]))
+                    continue
+                if who in ("reply", "no reply"):
+                    reply = who == "reply"
+                    continue
                 book.setMage(who[5:] if who.startswith("mage ") else None)
                 continue
             expected, _, line = raw.partition(" | ")
             expected = expected.strip()
-            result, reason, for_you = classify(to_chat(line), book)
+            result, reason, for_you = classify(to_chat(line), book, reply)
             got = result.label if result else "-"
             if result and result.learn:
                 got += " (learn " + ", ".join(result.learn.values()) + ")"

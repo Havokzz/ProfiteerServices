@@ -114,6 +114,23 @@ lists:SetScript("OnEvent", function(_, event)
   end)
 end)
 
+-- The major cities' maps: Stormwind, Orgrimmar, Ironforge, Thunder Bluff, Darnassus, Undercity.
+local CITY_MAPS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+
+-- Whether you're in a major city; nil while the game doesn't say (during a loading screen).
+function Where.InCity()
+  if IsInInstance and IsInInstance() then return false end
+  local map = C_Map.GetBestMapForUnit("player")
+  if IsSecret(map) or not map then return nil end
+  for _ = 1, 5 do -- a part of a city has the city's map above it
+    if CITY_MAPS[map] then return true end
+    local info = C_Map.GetMapInfo(map)
+    map = info and info.parentMapID
+    if not map or map == 0 then break end
+  end
+  return false
+end
+
 -- "here", "away", "checking" or "unknown", and the text to show.
 function Where.State(order)
   if not order.zone then

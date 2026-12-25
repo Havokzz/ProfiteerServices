@@ -37,8 +37,8 @@ Game.Event("PLAYER_LOGIN")
 Game.guids["guid-bram"] = "WARRIOR"
 
 -- not orders: your own line (full name in chat, first name in UnitName), other channels
-say("Trade", "Cpt Havokzz", "LF tailor", "guid-me")
-say("Trade", "Cpt Havokzz", "LF tailor")
+say("Trade", "Test Er", "LF tailor", "guid-me")
+say("Trade", "Test Er", "LF tailor")
 say("LookingForGroup", "Ann Bee", "LF tailor")
 is("own lines and other channels ignored", #L, 0)
 
@@ -95,7 +95,12 @@ is("button", row(1).invite.scripts.OnClick ~= nil and L[1].status, "invited")
 Game.group = { { "Bram", "Oak", "guid-bram" } }
 Game.Event("GROUP_ROSTER_UPDATE"); Game.Wait(2)
 is("grouped", L[1].status, "grouped")
-is("no invite button in group", row(1).invite:IsEnabled(), false)
+is("a customer once they join", L[1].job and L[1].job.label, "Tailoring: Runecloth Bag")
+local asked = #Game.invited
+row(1).invite:Click(); is("their button doesn't invite", #Game.invited, asked)
+is("it opens the history on them", ns.History.search:GetText(), "Bram Oak"); ns.History.Hide()
+row(1):Fire("OnEnter"); is("not paid yet", Game.tip:find("Hasn't paid you", 1, true) ~= nil, true)
+ns.Tips.Remove(L[1].job)
 say("Trade", "Bram Oak", "LF tailor", "guid-bram")
 is("group members' lines ignored", L[1].time < Game.now, true)
 Game.notLeader = true
@@ -189,14 +194,39 @@ is("only the one you can make", #L, 1)
 is("now names the item", row(1).want.text, "Blacksmithing: Thorium Shield Spike")
 ns.Orders.Dismiss(L[1])
 
--- demo rows do nothing real; commands
-local invites = #Game.invited
+-- demo mode: yours put aside, chat not read, nothing real happens, and everything comes back
+say("Trade", "Real One", "LF tailor", "guid-real"); is("a real request", #L, 1)
+local mine = #ns.Tips.List()
+local invites, told = #Game.invited, #Game.told
+ProfiteerServicesDB.blacklist.realname = "Real Name"
 SlashCmdList.PROFITEERSERVICES("demo")
-is("demo rows", #Game.rows, 3)
-for i = 1, 3 do row(i).invite:Click(); row(i).name:Click(); row(i).zone:Click() end
-is("demo invites nobody", #Game.invited, invites)
+is("demo footer", ProfiteerServicesFrame.tips.text, "Today: |cffffffff24g25s0c|r   |cffff99332 not paid|r")
+is("demo rows", #Game.rows, 5); is("yours aren't shown", ns.Orders.Find("realone"), nil)
+is("one not paid", row(4).payment, "unpaid"); is("one paid", row(5).payment, "paid")
+is("one to learn", row(3).invite:IsEnabled(), false)
+say("Trade", "Chat Ter", "LF tailor", "guid-chat"); is("chat isn't read", #L, 5)
+Game.Wait(400); is("demo rows stay", #L, 5)
+Game.whoQuery = nil
+for i = 1, 5 do row(i).name:Click(); row(i).zone:Click(); row(i):Click() end
+row(1).invite:Click(); row(2).invite:Click()
+is("demo invites nobody", #Game.invited, invites); is("whispers nobody", #Game.told, told)
+is("looks nobody up", Game.whoQuery, nil)
 row(1):Click("RightButton"); Game.menu["Blacklist player"].pick()
-is("demo blacklists nobody", next(ProfiteerServicesDB.blacklist), nil)
+is("demo blacklists nobody", ProfiteerServicesDB.blacklist["demo:Nell Harrow"], nil)
+ns.History.Show(); ns.History.periods.all:Click(); is("demo customers", #ns.History.box.rows, 14)
+is("with tips", ns.History.total.text, "63g55s0c")
+ns.History.box.rows[1]:Click("RightButton"); Game.menu["Whisper"].pick(); is("nobody whispered from there", #Game.told, told)
+Game.menu["Remove from history"].pick(); is("removed from the demo only", #ns.History.box.rows, 13)
+ns.Options.Show()
+for _, r in ipairs(Game.names) do is("real blacklist hidden", r.item.name ~= "Real Name", true) end
+ns.Options.Hide()
+SlashCmdList.PROFITEERSERVICES("demo"); for _, o in ipairs(L) do is("demo over: no made-up rows left", o.demo, nil) end
+is("your history is back", #ns.Tips.List(), mine); is("nothing made up saved", #ProfiteerServicesCharDB.tips.list, mine)
+say("Trade", "Chat Ter", "LF tailor", "guid-chat"); is("chat is read again", ns.Orders.Find("chatter") ~= nil, true)
+SlashCmdList.PROFITEERSERVICES("demo"); SlashCmdList.PROFITEERSERVICES("demo")
+is("a recent request comes back", ns.Orders.Find("chatter") ~= nil, true)
+ProfiteerServicesDB.blacklist.realname = nil
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
 SlashCmdList.PROFITEERSERVICES(""); is("toggle hides", ProfiteerServicesFrame:IsShown(), false)
 SlashCmdList.PROFITEERSERVICES(""); is("toggle shows", ProfiteerServicesFrame:IsShown(), true)
 for _, c in ipairs({ "status", "log", "help", "reset", "test LF tailor", "yell" }) do SlashCmdList.PROFITEERSERVICES(c) end
@@ -226,12 +256,31 @@ is("yell", Game.posts[3][2], "YELL"); is("yell has no number", Game.posts[3][3],
 Game.Wait(61); Game.lockdown = true; W.post:Click(); is("lockdown", #Game.posts, 3); Game.lockdown = nil
 A.SetChannel("trade")
 
+-- the same settings in the game's Options, opened first or second
+is("listed under AddOns", Game.category and Game.category.name, "Profiteer Services")
+local options = Game.category.frame
+W:Hide()
+options:Show()
+local typing
+for _, f in ipairs(Game.frames) do
+  if f.scripts.OnTextChanged then typing = f end
+end
+is("settings there", typing and typing:IsVisible(), true)
+is("with the advert", typing:GetText(), "LFW Blacksmith & Tailor, PST!")
+is("without opening the window", W:IsShown(), false)
+W:Show(); W.settings:Click()
+options:Hide(); is("back beside the window when Options closes", typing:IsVisible(), true)
+W.settings:Click(); is("closed", typing:IsVisible(), false)
+options:Show(); is("and in Options again", typing:IsVisible(), true)
+options:Hide(); is("gone with it", typing:IsVisible(), false)
+
 -- the settings: advert box, ticks, blacklist
-W.gear:Click()
+W.settings:Click()
 local box
 for _, f in ipairs(Game.frames) do
   if f.scripts.OnTextChanged then box = f end
 end
+is("one set of controls", box, typing); is("open beside the window", box:IsVisible(), true)
 is("box has the starter", box:GetText(), "LFW Blacksmith & Tailor, PST!")
 is("starter isn't saved", ProfiteerServicesCharDB.advert.text, nil)
 ChatFrameUtil.InsertLink(BAG); is("links ignored without focus", box:GetText():find("Runecloth", 1, true), nil)
@@ -240,6 +289,29 @@ is("saved on one line", ProfiteerServicesCharDB.advert.text, "Bags! Cheap |cnIQ1
 is("a link counts as its name", A.Length(A.Text()), #"Bags! Cheap [Runecloth Bag]")
 box:SetText(("x"):rep(256)); W.post:Click(); is("too long isn't posted", #Game.posts, 3)
 box:SetText(""); box:ClearFocus(); is("emptied goes back to the starter", box:GetText(), "LFW Blacksmith & Tailor, PST!")
+-- profession links: saved when the window was opened earlier, put in the advert with a button
+local links = {}
+for _, f in ipairs(Game.frames) do
+  if f.key and f.scripts.OnClick and f.shown then links[f.key] = f end
+end
+is("Blacksmithing has a link", links.blacksmithing and links.blacksmithing:IsEnabled(), true)
+is("Tailoring's window wasn't opened since", links.tailoring and links.tailoring:IsEnabled(), false)
+links.tailoring:Fire("OnEnter"); is("so it says to", Game.tip:find("Open your Tailoring window once", 1, true) ~= nil, true)
+box:SetText("LFW"); links.blacksmithing:Click()
+is("link added after a space", ProfiteerServicesCharDB.advert.text, "LFW " .. Game.link)
+is("counts as its name", A.Length(A.Text()), #"LFW [Blacksmithing]")
+Game.channels = { 1, "General - Orgrimmar", false, 2, "Trade - City", false }
+Game.Wait(61); W.post:Click(); is("posted with the link", Game.posts[#Game.posts][1], "LFW " .. Game.link)
+Game.posts[#Game.posts] = nil; Game.Wait(61)
+box:SetText(" and more"); box.cursor = 0; links.blacksmithing:Click(); box.cursor = nil
+is("goes where the cursor is", box:GetText(), Game.link .. " and more")
+Game.link = "|cffffd000|Htrade:Player-1-0A:9785:164|h[Blacksmithing]|h|r"
+Game.Event("TRADE_SKILL_SHOW"); Game.Wait(2)
+is("a changed link is updated in the advert", ProfiteerServicesCharDB.advert.text, Game.link .. " and more")
+Game.link = nil; Game.Event("TRADE_SKILL_SHOW"); Game.Wait(2)
+is("no button for a profession without a link", links.tailoring.key == "tailoring" or links.blacksmithing.key == "tailoring", true)
+is("only one left", (links.tailoring.shown and 1 or 0) + (links.blacksmithing.shown and 1 or 0), 1)
+box:SetText(""); box:ClearFocus()
 local general = ns.db.general
 for _, f in ipairs(Game.frames) do
   if f.template == "UICheckButtonTemplate" then f:Tick() end
@@ -255,7 +327,16 @@ ns.Orders.Blacklist(ns.Orders.Find("ignor"))
 is("blacklist shown in settings", Game.names[1] and Game.names[1].name.text, "Ig Nor")
 Game.names[1].remove:Click()
 is("removed there", next(ns.db.blacklist), nil); is("list emptied", #Game.names, 0)
-W.gear:Click()
+W.settings:Click()
+
+-- a station needs the skill: Tailoring is 300 at first, then 210
+say("Trade", "Blue Ham", "LF TAILOR WITH SEWING MACHINE.", "guid-blue")
+is("shown at 300", ns.Orders.Find("blueham") ~= nil, true); ns.Orders.Dismiss(L[1])
+Game.tailoring = 210; Game.Event("SKILL_LINES_CHANGED")
+say("Trade", "Gan Kit", "LF TAILOR WITH SEWING MACHINE.", "guid-gank")
+is("hidden at 210", ns.Orders.Find("gankit"), nil)
+is("the log says why", ns.db.log[#ns.db.log].why, "needs Tailoring 300, yours is 210")
+Game.tailoring = nil; Game.Event("SKILL_LINES_CHANGED")
 
 -- Forever's own link colours
 say("Trade", "New Link", "LF |cnIQ1:|Hitem:14046::::|h[Runecloth Bag]|h|r", "guid-n")
@@ -336,9 +417,231 @@ Game.level, Game.spells = 45, { [11417] = true, [11418] = true }
 Game.Event("PLAYER_LEVEL_UP"); Game.Wait(2)
 local count = #L
 say("Trade", "Low Lee", "LF portal TB", "guid-l"); is("under 50: not shown", #L, count)
+-- tips. trade(who, guid, money, extra) is a whole trade; extra: enchant, item, mine (money you gave), result = false
+Game.level, Game.class, Game.spells = 60, "WARRIOR", {}
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
+wipe(ns.Tips.List())
+local function trade(who, guid, money, extra)
+  extra = extra or {}
+  local first, last = who:match("^(%S+) (%S+)$")
+  Game.trade = { first, last, guid, money = 0, mine = extra.mine, enchant = extra.enchant, item = extra.item }
+  Game.Event("TRADE_SHOW")
+  Game.Event("TRADE_ACCEPT_UPDATE", 0, 1) -- they accept, then change their offer, which takes it back
+  Game.trade.money = money
+  Game.Event("TRADE_ACCEPT_UPDATE", 0, 0)
+  Game.Event("TRADE_ACCEPT_UPDATE", 1, 0)
+  if extra.result ~= false then Game.Event("TRADE_ACCEPT_UPDATE", 1, 1) end
+  local function done() if extra.result ~= false then Game.Event("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE) end end
+  if not extra.closeFirst then done() end
+  Game.trade.money = 0 -- the window empties as it closes
+  Game.Event("TRADE_CLOSED")
+  if extra.closeFirst then done() end
+  Game.trade = nil
+end
+local function last() return ns.Tips.List()[#ns.Tips.List()] end
+local function join(...) Game.group = { ... }; Game.Event("GROUP_ROSTER_UPDATE"); Game.Wait(2) end
+ns.List.Show()
+is("footer with nobody", W.tips.text, "No customers today")
+
+say("Trade", "Tip Per", "LF tailor " .. BAG, "guid-tip"); ns.Orders.Invite(L[1])
+is("invited isn't a customer yet", #ns.Tips.List(), 0)
+join({ "Tip", "Per", "guid-tip" })
+is("joined: a customer", #ns.Tips.List(), 1)
+is("footer says not paid", W.tips.text:find("1 not paid", 1, true) ~= nil, true)
+trade("Tip Per", "guid-tip", 0); is("handing over mats isn't paying", ns.Tips.HasPaid(last()), false)
+trade("Tip Per", "guid-tip", 50000, { result = false }); is("a cancelled trade isn't paying", last().paid, 0)
+trade("Tip Per", "guid-tip", 25000, { item = 14046 }); is("the tip", last().paid, 25000)
+trade("Tip Per", "guid-tip", 5000, { closeFirst = true }); is("a second one is added, message after closing", last().paid, 30000)
+is("still one customer", #ns.Tips.List(), 1)
+is("row says paid", row(1).payment, "paid")
+is("footer adds it up", W.tips.text, "Today: |cffffffff3g0s0c|r")
+join(); Game.Wait(60)
+say("Trade", "Tip Per", "LF tailor " .. BAG, "guid-tip"); join({ "Tip", "Per", "guid-tip" })
+is("came back for the same thing: same customer", #ns.Tips.List(), 1)
+join(); Game.Wait(31 * 60)
+say("Trade", "Tip Per", "LF tailor " .. BAG, "guid-tip"); join({ "Tip", "Per", "guid-tip" })
+Game.Wait(60 * 60); trade("Tip Per", "guid-tip", 0); is("still the same job an hour into the group", #ns.Tips.List(), 2)
+is("half an hour later: a new job", #ns.Tips.List(), 2); is("not paid for this one", last().paid, 0)
+
+-- the tooltip of a player you point at
+local shown = {}
+GameTooltip.AddLine = function(_, t) shown[#shown + 1] = t end
+Game.unitTooltip(GameTooltip, { guid = "guid-tip" }); is("tooltip: not paid", shown[1], "Hasn't paid you")
+Game.unitTooltip(GameTooltip, { guid = "guid-nobody" }); is("tooltip: others untouched", #shown, 1)
+GameTooltip.AddLine = function(_, t) Game.tip = Game.tip .. "\n" .. t end
+join()
+
+-- people who weren't in the list
+trade("Way Ward", "guid-way", 10000, { item = 14046 })
+is("something you make: counted", last().label, "Tailoring: Runecloth Bag"); is("as tailoring", last().service, "tailoring")
+trade("Pal Buddy", "guid-pal", 70000); is("money for nothing: kept, not counted", last().other, true)
+is("not in the total", (ns.Tips.Totals("today")), 40000)
+local n = #ns.Tips.List()
+trade("Gift Ed", "guid-gift", 0, { item = 14046 }); trade("Ree Fund", "guid-ree", 0, { mine = 5000 })
+is("no money and no enchant: nobody added", #ns.Tips.List(), n)
+Game.class, Game.spells = "MAGE", { [11417] = true }; Game.Event("SPELLS_CHANGED"); Game.Wait(2)
+Game.group = { { "Por", "Tal", "guid-por" } }
+Game.Event("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 11417)
+trade("Por Tal", "guid-por", 20000); is("a tip for your portal", last().label, "Portal: Orgrimmar")
+trade("Not Here", "guid-not", 20000); is("but only from your group", last().other, true)
+Game.group = {}; Game.class, Game.spells = "WARRIOR", {}; Game.Event("SPELLS_CHANGED"); Game.Wait(2)
+
+-- the history panel
+local H = ns.History
+W.history:Click()
+is("totals", H.total.text, "6g0s0c"); is("counts", H.count.text, "4 customers, 1 not paid")
+is("by service", H.split.text, "Tailoring |cffffffff4g0s0c|r   Portals |cffffffff2g0s0c|r")
+is("everyone listed, newest first", H.box.rows[1].job.name, "Not Here"); is("six rows", #H.box.rows, 6)
+is("coins in columns", H.box.rows[2].money.texts[3].text:match("^%d+"), "2")
+H.onlyUnpaid:Tick(); is("only not paid", #H.box.rows == 1 and H.box.rows[1].state.text, "Not paid"); H.onlyUnpaid:Tick()
+H.search:SetText("TIP p"); is("found by name", #H.box.rows, 2)
+H.search:SetText("portal"); is("found by service", #H.box.rows, 1)
+H.search:SetText("nobody"); is("no match", #H.box.rows, 0); H.search:SetText("")
+H.box.rows[1]:Click("RightButton"); Game.menu["Count as a tip"].pick()
+is("counted by hand", H.total.text, "8g0s0c"); is("as other", H.split.text:find("Other", 1, true) ~= nil, true)
+H.search:SetText("tip per"); H.box.rows[1]:Click("RightButton"); Game.menu["Mark as paid"].pick()
+is("marked as paid", H.count.text, "5 customers, 0 not paid"); is("row", H.box.rows[1].state.text, "Paid")
+H.box.rows[1]:Click("RightButton"); Game.menu["Mark as not paid"].pick(); is("and back", H.box.rows[1].state.text, "Not paid")
+H.box.rows[1]:Click("RightButton"); Game.menu["Whisper"].pick(); is("whisper", table.remove(Game.told), "Tip Per")
+H.box.rows[1]:Click("RightButton"); Game.menu["Remove from history"].pick(); is("removed", #H.box.rows, 1)
+ns.Options.Show(); is("settings take its place", H.box:IsVisible(), false)
+SlashCmdList.PROFITEERSERVICES("history way"); is("opened on a name", H.box.rows[1].job.name, "Way Ward")
+is("and the settings close", ns.Options.soundButton == nil or ns.Options.soundButton:IsVisible(), false)
+Game.days = 1; H.periods.today:Click(); H.search:SetText("")
+is("tomorrow starts at nothing", H.total.text, "0g0s0c"); is("and lists nobody", #H.box.rows, 0)
+H.periods.week:Click(); is("this week has it", H.total.text, "8g0s0c")
+Game.days = 9; H.periods.week:Click(); is("not after a week", H.total.text, "0g0s0c")
+H.periods.all:Click(); is("all time does", H.total.text, "8g0s0c")
+H.Hide(); W:Hide() -- the stand-in makes new rows on every refresh, the game reuses them
+for i = 1, 1000 do trade("Fill Er" .. i, "guid-fill" .. i, 100, { item = 14046 }) end
+is("the list is limited", #ns.Tips.List(), 1000); is("the totals aren't", (ns.Tips.Totals("all")), 80000 + 100000)
+wipe(ns.Tips.List()); ProfiteerServicesCharDB.tips = nil; Game.days = 0; H.Hide()
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
+
+-- whispers: full requests at any time, short ones only just after your advert
+local function whisper(who, msg, guid) Game.Event("CHAT_MSG_WHISPER", msg, who, "", "", "", "", 0, 0, "", 0, 0, guid) end
+Game.class, Game.spells = "MAGE", { [11417] = true, [11418] = true, [11420] = true }
+Game.Event("SPELLS_CHANGED"); Game.Wait(16 * 60)
+ns.List.Show()
+local logged = #ns.db.log
+whisper("Fri End", "inv", "guid-fri"); whisper("Fri End", "org", "guid-fri"); whisper("Fri End", "nice port", "guid-fri")
+is("no advert lately: nothing", #L, 0); is("and private whispers aren't logged", #ns.db.log, logged)
+whisper("Ask Er", "can someone port me to org", "guid-ask"); is("a full request counts", #L, 1); ns.Orders.Remove(L[1])
+say("Trade", "Test Er", "hello all", "guid-me"); whisper("Fri End", "inv", "guid-fri")
+is("other lines of yours aren't an advert", #L, 0)
+say("Trade", "Test Er", "WTS mage portals, 1g each", "guid-me") -- typed by hand
+local heard = Game.sounds
+whisper("Whi Sper", "inv pls", "guid-whi")
+is("a reply to it", L[1] and L[1].result.label, "Wants an invite"); is("alerts", Game.sounds, heard + 1)
+row(1):Fire("OnEnter"); is("tooltip says whispered", Game.tip:find("Whispered you", 1, true) ~= nil, true)
+is("location unknown", row(1).zone.label.text, "?")
+whisper("Whi Sper", "org", "guid-whi"); is("then says where to", L[1].result.label, "Portal: Orgrimmar")
+whisper("Whi Sper", "inv?", "guid-whi"); is("another inv keeps it", L[1].result.label, "Portal: Orgrimmar"); is("one row", #L, 1)
+row(1).invite:Click(); is("invited", Game.invited[#Game.invited], "Whi Sper")
+join({ "Whi", "Sper", "guid-whi" }); is("a customer", last().label, "Portal: Orgrimmar"); is("not paid", ns.Tips.HasPaid(last()), nil or false)
+join()
+whisper("Bare Inv", "+", "guid-bare"); join({ "Bare", "Inv", "guid-bare" })
+is("customer without a service", last().service, "other")
+Game.Event("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 11418)
+trade("Bare Inv", "guid-bare", 10000); is("the portal says what it was", last().label, "Portal: Undercity")
+is("as a portal", last().service, "portal"); is("one entry", #ns.Tips.List(), 2)
+join()
+SlashCmdList.PROFITEERSERVICES("whisper"); whisper("Off Now", "org", "guid-off"); is("turned off", #L, 0)
+SlashCmdList.PROFITEERSERVICES("whisper")
+ns.SetPaused(true); whisper("Off Now", "org", "guid-off"); is("paused", #L, 0); ns.SetPaused(false)
+Game.Wait(16 * 60); whisper("Late One", "org", "guid-late"); is("the advert is old", #L, 0)
+W.post:Click(); whisper("Late One", "org", "guid-late"); is("posting makes it fresh", #L, 1)
+wipe(ns.Tips.List()); ns.Orders.Remove(L[1])
+Game.class, Game.spells = "WARRIOR", {}; Game.Event("SPELLS_CHANGED"); Game.Wait(2)
+
+-- choosing the sound
+ns.Options.Show()
+local soundButton = ns.Options.soundButton
+is("whisper to start with", ns.Sound().name, "Whisper")
+do
+  soundButton:Click()
+  is("all in the menu", Game.menu["Coins"] and Game.menu["Raid warning"] and Game.menu["Whisper"].isOn(), true)
+  is("menu stays open", Game.menu["Coins"].pick(), MenuResponse.Refresh)
+  is("plays it", Game.lastSound, 120); is("ticked", Game.menu["Coins"].isOn(), true)
+  local before = Game.sounds
+  Game.menu["Ready check"].pick(); is("cuts off the one before", Game.stopped, before)
+  say("Trade", "Sou Nder", "LF tailor", "guid-sou"); is("used for a request", Game.lastSound, 8960)
+  is("saved", ns.db.soundKey, "ready")
+  SlashCmdList.PROFITEERSERVICES("sound"); is("off: can't be picked", soundButton:IsEnabled(), false)
+  local heard = Game.sounds
+  say("Trade", "Mut Ed", "LF tailor", "guid-mut"); is("off: silent", Game.sounds, heard)
+  SlashCmdList.PROFITEERSERVICES("sound"); is("on again", soundButton:IsEnabled(), true)
+  ns.db.soundKey = "gone"; is("an unknown one falls back", ns.Sound().name, "Whisper"); ns.db.soundKey = "whisper"
+end
+ns.Options.Toggle()
+
+-- pausing: nothing tracked, through a /reload, until a login or /pserv resume
+Game.level, Game.class, Game.spells = 60, "WARRIOR", {}
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
+ns.List.Show()
+is("pause button", W.pause.enabled, true)
+W.pause:Click()
+is("says it's paused", W.pause:IsEnabled(), false)
+say("Trade", "Pau Sed", "LF tailor", "guid-pau"); is("nothing tracked", #L, 0)
+local logged = #ns.db.log
+say("Trade", "Pau Sed", "WTS tailoring", "guid-pau"); is("nor logged", #ns.db.log, logged)
+W:Hide(); say("Yell", "Pau Sed", "LF tailor", "guid-pau"); Game.Wait(5); is("window stays closed", W:IsShown(), false)
+Game.Event("PLAYER_ENTERING_WORLD", false, true); is("still paused after /reload", ns.Paused(), true)
+Game.Event("PLAYER_ENTERING_WORLD", false, false); is("and after a loading screen", ns.Paused(), true)
+SlashCmdList.PROFITEERSERVICES(""); is("still opens by hand", W:IsShown(), true); is("but stays paused", ns.Paused(), true)
+W:Hide(); SlashCmdList.PROFITEERSERVICES("resume")
+say("Trade", "Pau Sed", "LF tailor", "guid-pau"); is("tracking after resume", #L, 1); is("window opens again", W:IsShown(), true)
+is("button back", W.pause:IsEnabled(), true)
+SlashCmdList.PROFITEERSERVICES("pause"); is("pause command", ns.Paused(), true)
+Game.Event("PLAYER_ENTERING_WORLD", true, false); is("a login ends it", ns.Paused(), false)
+ns.Orders.Dismiss(L[1])
+
+-- leaving a major city closes the window
+is("on by default", ns.db.city, true)
+ns.List.Show(); Game.Wait(1)
+Game.map = 9001; Game.Wait(5); is("open in a part of the city", W:IsShown(), true)
+Game.map = nil; Game.Wait(5); is("open on a loading screen", W:IsShown(), true)
+Game.map = 1411; Game.Wait(1); Game.map = 1454; Game.Wait(5); is("open after a step outside", W:IsShown(), true)
+Game.map = 1411; Game.Wait(4); is("closed after leaving", W:IsShown(), false)
+local heard = Game.sounds
+say("General", "Out Side", "LF tailor", "guid-out")
+is("collected quietly", #L, 1); is("not opened", W:IsShown(), false); is("no sound", Game.sounds, heard)
+Game.map = 1454; Game.Wait(1); say("Trade", "In Side", "LF tailor", "guid-in"); is("opens in a city again", W:IsShown(), true)
+Game.instance = true; Game.Wait(4); is("closed in a dungeon", W:IsShown(), false)
+SlashCmdList.PROFITEERSERVICES(""); Game.Wait(5); is("opened by hand it stays open", W:IsShown(), true)
+W:Hide(); say("General", "Two Side", "LF tailor", "guid-two"); is("and works as usual", W:IsShown(), true)
+Game.instance = false; Game.Wait(1); SlashCmdList.PROFITEERSERVICES("city")
+Game.map = 1411; Game.Wait(5); is("turned off: stays open", W:IsShown(), true)
+SlashCmdList.PROFITEERSERVICES("city"); Game.map = 1454; Game.Wait(1)
+
+Game.class, Game.level, Game.spells = "MAGE", 45, { [11417] = true, [11418] = true }
+Game.Event("SPELLS_CHANGED"); Game.Wait(2)
 SlashCmdList.PROFITEERSERVICES("status")
 is("status lists portals", table.concat(Game.chat, "\n"):find("Portals: Orgrimmar, Undercity", 1, true) ~= nil, true)
 return checks, table.concat(bad, "\n")
+'''
+
+
+FRESH = r'''
+local ns = ...
+local bad = {}
+local function is(what, ok) if not ok then bad[#bad + 1] = "new player: " .. what end end
+Game.Event("ADDON_LOADED", "ProfiteerServices")
+Game.Event("PLAYER_LOGIN")
+Game.Event("PLAYER_ENTERING_WORLD", true, false)
+Game.Wait(10)
+Game.Event("CHAT_MSG_CHANNEL", "LF tailor", "Bram Oak", "", "2. Trade - City", "", "", 0, 2, "Trade", 0, 0, "guid-bram")
+is("first request shown", #ns.Orders.list == 1 and ProfiteerServicesFrame:IsShown())
+ns.Options.Show()
+is("no history yet", #ns.Tips.List() == 0)
+ns.History.Show()
+ProfiteerServicesFrame.post:Click()
+is("starter advert posted", #Game.posts == 1)
+for name in pairs(_G) do
+  if not Before[name] and name ~= "Before" and not name:find("^ProfiteerServices")
+    and not name:find("PROFITEERSERVICES") then is("stray global " .. tostring(name), false) end
+end
+return 4, table.concat(bad, "\n")
 '''
 
 
@@ -356,6 +659,17 @@ def main():
     for name in re.findall(r"^(\S+\.lua)\s*$", toc, re.M):
         compile_(read(os.path.join(ADDON, name)), name)("ProfiteerServices", ns)
     checks, bad = compile_(FLOW, "flow")(ns, BAG, SPIKE, OTHER)
+
+    # a brand-new player: nothing saved yet, and only our own names added to the game's
+    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+    compile_ = lua.execute("return function(s, n) return assert(loadstring(s, '@' .. n)) end")
+    compile_(read(os.path.join(HERE, "game.lua")), "game.lua")()
+    lua.execute("ProfiteerServicesCharDB = nil; Before = {}; for k in pairs(_G) do Before[k] = true end")
+    ns = lua.table()
+    for name in re.findall(r"^(\S+\.lua)\s*$", toc, re.M):
+        compile_(read(os.path.join(ADDON, name)), name)("ProfiteerServices", ns)
+    more, worse = compile_(FRESH, "fresh")(ns)
+    checks, bad = checks + more, "\n".join(filter(None, (bad, worse)))
     if bad:
         print(bad)
     failed = len(bad.splitlines()) if bad else 0

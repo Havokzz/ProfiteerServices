@@ -1,0 +1,26 @@
+# Every push and pull request runs the offline tests: the chat matcher over real lines (tests/lines.txt), then the
+# whole add-on under Lua 5.1 against a stand-in for the game.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install lupa (Lua 5.1 for Python)
+        run: pip install lupa
+
+      - name: Tests
+        run: |
+          python tests/run_tests.py
+          python tests/test_window.py

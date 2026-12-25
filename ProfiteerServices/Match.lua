@@ -3,6 +3,7 @@
 -- Plain Lua with no game calls, so tests/run_tests.py can run it outside the game. The game side
 -- (Recipes.lua) hands it a "book" of what this character can make:
 --   book.has(key)      this character has the profession
+--   book.rank(key)     its skill, or nil if the game doesn't say
 --   book.scanned(key)  its recipes have been read (the window was opened once)
 --   book.byItem(id)    the recipe that makes this item, or nil
 --   book.bySpell(id)   the recipe with this ID (enchant and spell links), or nil
@@ -13,7 +14,7 @@
 -- A recipe: { id, name, prof, item, enchant = true/nil, slot = "weapon", effect = "Crusader" }.
 --
 -- The rules are strict on purpose: a line has to look clearly like an order. Missing a vague line is
--- fine; showing a wrong one is what Craft Services got wrong.
+-- fine; showing a wrong one isn't.
 
 local _, ns = ...
 
@@ -80,7 +81,8 @@ function Match.Split(msg)
     links[#links + 1] = { kind = kind or data:match("^(%a+)"), id = tonumber(id), name = name }
   end
   local text = msg:gsub("|H[^|]+|h%[[^%]]*%]|h", " ")
-  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", ""):gsub("|T.-|t", " "):gsub("|A.-|a", " ")
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
+    :gsub("|T.-|t", " "):gsub("|A.-|a", " ")
   text = text:gsub("{[^}]*}", " ")
   return links, text
 end
@@ -226,9 +228,34 @@ local function Join(list)
   return table.concat(list, ", ", 1, #list - 1) .. " or " .. list[#list]
 end
 
+local INVITE, REPLY_FILLER = Set(ns.INVITE_WORDS), Set(ns.REPLY_FILLER)
+local REPLY_NOT_FIRST, REPLY_NOT, REPLY_ABOUT = Set(ns.REPLY_NOT_FIRST), Set(ns.REPLY_NOT), Set(ns.REPLY_ABOUT)
+
+-- Where the first city is, when the line says nothing else but filler.
+local function OnlyCity(tokens, cities)
+  local found, isCity = Cities(tokens, cities), {}
+  for _, f in ipairs(found) do
+    for j = f.at, f.to - 1 do isCity[j] = true end
+  end
+  for i, t in ipairs(tokens) do
+    if not (isCity[i] or REPLY_FILLER[t] or INVITE[t]) then return nil end
+  end
+  return found[1] and found[1].at
+end
+
+-- "inv", "invite pls", "can i get an inv", "+", "123"
+local function IsInvite(msg, tokens)
+  if msg:find("^%s*%+%s*1?%s*$") or (#tokens == 1 and tokens[1] == "123") then return true end
+  local said = false
+  for _, t in ipairs(tokens) do
+    if INVITE[t] then said = true elseif not (REPLY_FILLER[t] or PORTAL[t]) then return false end
+  end
+  return said
+end
+
 -- A result (with learn = { "Portal: Thunder Bluff" } when the level is right but the portal isn't learned),
 -- or nil and why the mage can't do it, or nothing when it isn't a mage's request.
-local function ClassifyMage(text, links, ask, mage)
+local function ClassifyMage(text, links, ask, mage, reply)
   -- "org -> uc", "org > uc"
   local tokens = Words((text:gsub("%-*>+", " to ")))
   local n, portAt, polite, mageSaid = #tokens, nil, false, false
@@ -239,7 +266,10 @@ local function ClassifyMage(text, links, ask, mage)
     if t == "mage" or t == "mages" then mageSaid = true end
   end
   for i = 1, n do
-    if ABOUT[tokens[i]] and (portAt or mageSaid) then return nil, "about portals or mages (" .. tokens[i] .. ")" end
+    local price = reply and tokens[i] == "how" and tokens[i + 1] == "much"
+    if ABOUT[tokens[i]] and not price and (portAt or mageSaid) then
+      return nil, "about portals or mages (" .. tokens[i] .. ")"
+    end
   end
 
   -- water
@@ -250,8 +280,9 @@ local function ClassifyMage(text, links, ask, mage)
   for i = 1, n do
     local t = tokens[i]
     if (t == "water" or t == "waters") and not NOT_WATER_NEXT[tokens[i + 1] or ""]
-      and not NOT_WATER_PREV[tokens[i - 1] or ""] and not (tokens[i - 1] == "of" and NOT_WATER_PREV[tokens[i - 2] or ""])
-      and (AskedFor(tokens, i, {}) or (mageSaid and (ask or polite))) then
+      and not NOT_WATER_PREV[tokens[i - 1] or ""]
+      and not (tokens[i - 1] == "of" and NOT_WATER_PREV[tokens[i - 2] or ""])
+      and (reply or AskedFor(tokens, i, {}) or (mageSaid and (ask or polite))) then
       water = true
     end
   end
@@ -259,9 +290,10 @@ local function ClassifyMage(text, links, ask, mage)
   local waterResult = canWater and { prof = "mage", kind = "water", spell = ns.WATER_SPELL, label = "Mage water" }
   local why = water and "you don't have level 55 water" or nil
 
-  -- portals
+  -- portals. In a reply to your advert a city on its own is enough: "org pls"
+  local cities = ns.CITIES[mage.faction] or {}
+  if reply and not portAt then portAt = OnlyCity(tokens, cities) end
   if portAt then
-    local cities = ns.CITIES[mage.faction] or {}
     local found, isCity = Cities(tokens, cities), {}
     for _, f in ipairs(found) do
       for j = f.at, f.to - 1 do isCity[j] = true end
@@ -277,7 +309,7 @@ local function ClassifyMage(text, links, ask, mage)
       end
     end
 
-    if AskedFor(tokens, portAt, isCity) or (#wanted > 0 and (ask or polite)) then
+    if reply or AskedFor(tokens, portAt, isCity) or (#wanted > 0 and (ask or polite)) then
       if #wanted == 0 then
         -- somewhere there's no portal to, or the other faction's city
         local other = ns.CITIES[mage.faction == "Horde" and "Alliance" or "Horde"]
@@ -306,12 +338,13 @@ local function ClassifyMage(text, links, ask, mage)
         end
       end
       -- one of the cities they named is enough; with none named it could be any of the level 40 ones
-      local ok = #known > 0 and (specific or (#learn == 0 and not level))
+      local ok = #known > 0 and (specific or reply or (#learn == 0 and not level))
       if ok then
         local names = {}
         for i, c in ipairs(known) do names[i] = c.name end
         return { prof = "mage", kind = "portal", spell = specific and known[1].spell or nil,
-                 label = (specific and "Portal: " .. Join(names) or "Portal wanted") .. (canWater and " + water" or "") }
+                 label = (specific and "Portal: " .. Join(names) or "Portal wanted")
+                    .. (canWater and " + water" or "") }
       end
       if waterResult then return waterResult end
       if #learn > 0 then
@@ -338,6 +371,31 @@ local function LevelGiven(tokens, i)
   return Number(i - 1) and not (Number(i - 2) or (tokens[i - 2] == "to" and Number(i - 3)))
 end
 
+-- The skill a request needs in a profession: a station they want put down ("LF tailor with a loom"), or one they
+-- say themselves ("any 300 tailor", "LF tailor lvl 300", "Tailoring 300"). nil when it needs none.
+local function SkillWanted(tokens, key)
+  local need
+  for phrase, skill in pairs(ns.STATIONS) do
+    if AnyPhrase(tokens, { phrase }) and skill > (need or 0) then need = skill end
+  end
+  -- up to 99 it's more likely a level, a price or a count
+  local function Number(j)
+    local v = tonumber(tokens[j] and tokens[j]:match("^%d+$"))
+    return v and v >= 100 and v <= 300 and v or nil
+  end
+  local function Unit(j) return tokens[j] == "lvl" or tokens[j] == "level" or tokens[j] == "skill" end
+  for i = 1, #tokens do
+    local hit = PROF_WORD[tokens[i]]
+    if hit and hit.prof.key == key then
+      local said = Number(i - 1) or (Unit(i - 1) and Number(i - 2)) or (Unit(i + 1) and Number(i + 2))
+      -- a bare number after it could be anything ("enchanter 120 healing"), except the maximum
+      if not said and Number(i + 1) == 300 then said = 300 end
+      if said and said > (need or 0) then need = said end
+    end
+  end
+  return need
+end
+
 ---------------------------------------------------------------------------
 -- Classify
 -- Returns a result, or nil plus why it was dropped and whether the line looked like it was for you
@@ -346,9 +404,11 @@ end
 --            unread = true when the profession's recipes haven't been read yet, label = "..." }
 -- For a mage also: { prof = "mage", kind = "portal" | "water", spell = spell ID or nil, learn = nil or the portals
 --                    to learn first, label }
+--
+-- reply = true for a whisper that came soon after your advert. They're talking to you, so it needs no asking word,
+-- and a bare "inv" counts: { prof, kind = "invite", label = "Wants an invite" }.
 ---------------------------------------------------------------------------
-function Match.Classify(msg, book)
-  if type(msg) ~= "string" or msg == "" then return nil, "empty", false end
+local function Classify(msg, book, reply)
   local links, text = Match.Split(msg)
   -- trade shorthand: "N> tailor" needs, "B> " buys, "S> " sells
   text = (" " .. text):gsub("(%s)[nN]%s*>", "%1need "):gsub("(%s)[bB]%s*>", "%1wtb "):gsub("(%s)[sS]%s*>", "%1wts ")
@@ -361,6 +421,15 @@ function Match.Classify(msg, book)
     if ASK[tokens[i]] then ask = true break end
   end
   if not ask and AnyPhrase(tokens, ns.ASK_PHRASES) then ask = true end
+  if reply then
+    if REPLY_NOT_FIRST[tokens[1] or ""] then return nil, "not a request (" .. tokens[1] .. ")", false end
+    local about = false
+    for i = 1, n do
+      if REPLY_NOT[tokens[i]] then return nil, "not a request (" .. tokens[i] .. ")", false end
+      if REPLY_ABOUT[tokens[i]] and tokens[i + 1] ~= "much" then about = true end
+    end
+    ask = ask or not about or #links > 0
+  end
 
   -- "any tailor", "any 300 tailors", "any good enchanter"
   local function AnyBefore(i)
@@ -462,7 +531,7 @@ function Match.Classify(msg, book)
   end
 
   if mage and not made then
-    local result, why = ClassifyMage(text, links, ask, mage)
+    local result, why = ClassifyMage(text, links, ask, mage, reply)
     if result then return result, nil, true end
     if why then return nil, why, true end
   end
@@ -475,7 +544,9 @@ function Match.Classify(msg, book)
 
   if about then return nil, "about the profession (mats, recipes, trainer)", forYou end
   for i = 1, n do
-    if NOT_ORDER[tokens[i]] and not LevelGiven(tokens, i) then return nil, "learning the profession (" .. tokens[i] .. ")", forYou end
+    if NOT_ORDER[tokens[i]] and not LevelGiven(tokens, i) then
+      return nil, "learning the profession (" .. tokens[i] .. ")", forYou
+    end
   end
 
   if not ask then return nil, "not asking", forYou end
@@ -484,6 +555,19 @@ function Match.Classify(msg, book)
   if made then
     return { prof = made.prof, kind = "item", recipe = made, label = ns.PROF_BY_KEY[made.prof].name .. ": "
              .. Match.RecipeLabel(made) }, nil, true
+  end
+
+  -- "can you do crusader?" to an enchanter, with no profession said
+  if reply and #named == 0 and others == 0 then
+    local found, count = nil, 0
+    for _, p in ipairs(ns.PROFS) do
+      local recipe = book.has(p.key) and book.scanned(p.key) and Match.RecipeInText(tokens, p.key, book)
+      if recipe then found, count = recipe, count + 1 end
+    end
+    if count == 1 then
+      return { prof = found.prof, kind = "named", recipe = found, label = ns.PROF_BY_KEY[found.prof].name .. ": "
+               .. Match.RecipeLabel(found) }, nil, true
+    end
   end
 
   if not mineNamed then
@@ -500,10 +584,28 @@ function Match.Classify(msg, book)
     return nil, "linked something you don't make", true
   end
 
+  local need, rank = SkillWanted(tokens, key), book.rank and book.rank(key)
+  if need and rank and rank < need then
+    return nil, ("needs %s %d, yours is %d"):format(prof.name, need, rank), true
+  end
+
   local recipe = scanned and Match.RecipeInText(tokens, key, book)
   if recipe then
     return { prof = key, kind = "named", recipe = recipe, label = prof.name .. ": " .. Match.RecipeLabel(recipe) },
            nil, true
   end
   return { prof = key, kind = "generic", unread = not scanned, label = prof.noun .. " wanted" }, nil, true
+end
+
+function Match.Classify(msg, book, reply)
+  if type(msg) ~= "string" or msg == "" then return nil, "empty", false end
+  local result, why, forYou = Classify(msg, book, reply)
+  if not result and reply and IsInvite(msg, Words(msg)) then
+    local prof = book.mage and book.mage() and "mage"
+    for _, p in ipairs(ns.PROFS) do
+      if not prof and book.has(p.key) then prof = p.key end
+    end
+    if prof then return { prof = prof, kind = "invite", label = "Wants an invite" }, nil, true end
+  end
+  return result, why, forYou
 end

@@ -24,11 +24,19 @@ ns.Theme = {
   unknown = { 0.6, 0.6, 0.6 },
   checking = { 0.6, 0.6, 0.6 },
 
+  -- whether a customer has paid
+  paid = { 0.35, 0.85, 0.35 },
+  unpaid = { 1, 0.6, 0.2 },
+
   buttons = {
     default = { top = { 0.17, 0.21, 0.3 }, bottom = { 0.1, 0.12, 0.18 }, edge = { 0.36, 0.42, 0.55 },
                 text = { 1, 1, 1 } },
     primary = { top = { 0.16, 0.45, 0.2 }, bottom = { 0.08, 0.26, 0.11 }, edge = { 0.35, 0.75, 0.4 },
                 text = { 1, 1, 1 } },
+    paid = { top = { 0.17, 0.21, 0.3 }, bottom = { 0.1, 0.12, 0.18 }, edge = { 0.36, 0.42, 0.55 },
+             text = { 0.35, 0.85, 0.35 } },
+    unpaid = { top = { 0.17, 0.21, 0.3 }, bottom = { 0.1, 0.12, 0.18 }, edge = { 0.36, 0.42, 0.55 },
+               text = { 1, 0.6, 0.2 } },
     disabled = { top = { 0.14, 0.15, 0.17 }, bottom = { 0.09, 0.1, 0.11 }, edge = { 0.25, 0.27, 0.3 },
                  text = { 0.45, 0.47, 0.5 } },
   },
@@ -44,6 +52,37 @@ function UI.Text(parent, font, color)
   text:SetWordWrap(false)
   if color then text:SetTextColor(unpack(T[color])) end
   return text
+end
+
+-- Money as text with coin icons.
+function UI.Coins(copper)
+  return GetMoneyString(copper, true)
+end
+
+-- Money in a list: gold, silver and copper each in their own column, so the coins line up between rows.
+-- (x, y) is its top right corner. money:Set(nil) hides it.
+local COLUMNS = { { "UI-CopperIcon", 0, 30 }, { "UI-SilverIcon", 30, 30 }, { "UI-GoldIcon", 60, 64 } }
+function UI.Money(parent, x, y)
+  local money, texts = {}, {}
+  for i, column in ipairs(COLUMNS) do
+    texts[i] = UI.Text(parent)
+    texts[i]:SetJustifyH("RIGHT")
+    texts[i]:SetWidth(column[3])
+    texts[i]:SetPoint("TOPRIGHT", x - column[2], y)
+  end
+  function money:Set(copper)
+    local c = copper or 0
+    local gold, silver = math.floor(c / 10000), math.floor(c % 10000 / 100)
+    local amounts = { copper and c % 100, c >= 100 and silver, c >= 10000 and BreakUpLargeNumbers(gold) }
+    for i, column in ipairs(COLUMNS) do
+      texts[i]:SetText(amounts[i] and ("%s|TInterface\\MoneyFrame\\%s:12:12:2:0|t"):format(amounts[i], column[1]) or "")
+    end
+  end
+  function money:SetAlpha(alpha)
+    for _, text in ipairs(texts) do text:SetAlpha(alpha) end
+  end
+  money.texts = texts
+  return money
 end
 
 function UI.Gradient(texture, orientation, from, to)
@@ -127,6 +166,17 @@ function UI.Window(parent, name, width, height, text)
   close:SetScript("OnClick", function() window:Hide() end)
   window.close = close
   return window
+end
+
+-- Puts a panel beside a window, on whichever side has room.
+function UI.Beside(panel, window)
+  panel:ClearAllPoints()
+  local right, edge = window:GetRight(), UIParent:GetRight()
+  if right and edge and right + panel:GetWidth() + 4 > edge then
+    panel:SetPoint("TOPRIGHT", window, "TOPLEFT", -4, 0)
+  else
+    panel:SetPoint("TOPLEFT", window, "TOPRIGHT", 4, 0)
+  end
 end
 
 -- A text box over several lines (Enter finishes, it doesn't start a new line). box.holder is what you place.

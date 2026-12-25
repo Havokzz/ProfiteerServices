@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: |cffffb347Profiteer|r Services
-## Notes: Spots people in General, Trade and Yell looking for something you can craft (or a mage portal or water), shows where they are, and invites them in one click.
+## Notes: Spots people in General, Trade, Yell and whispers looking for something you can craft (or a mage portal or water), shows where they are, invites them in one click, and keeps track of who has tipped you.
 ## Version: @project-version@
 ## Author: Havokzz
 ## X-License: All Rights Reserved
-## IconTexture: Interface\Icons\Trade_Engraving
+## IconTexture: Interface\AddOns\ProfiteerServices\Media\logo
 ## SavedVariables: ProfiteerServicesDB
 ## SavedVariablesPerCharacter: ProfiteerServicesCharDB
 ## Category: Professions
@@ -16,7 +16,9 @@ Recipes.lua
 Orders.lua
 Where.lua
 Theme.lua
+Tips.lua
 Advert.lua
 List.lua
 Options.lua
+History.lua
 Core.lua

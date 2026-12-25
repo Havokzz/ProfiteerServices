@@ -8,10 +8,10 @@ for w in ([[SetSize SetPoint SetAllPoints ClearAllPoints SetHeight SetFrameStrat
   SetMovable EnableMouse SetBackdrop SetBackdropColor SetBackdropBorderColor RegisterForDrag StartMoving
   StopMovingOrSizing SetTexCoord SetColorTexture SetGradient SetJustifyH SetWordWrap SetTextColor SetAlpha
   SetFromAlpha SetToAlpha SetDuration Play Stop SetHideIfUnscrollable SetElementExtent RegisterForClicks
-  SetMultiLine SetAutoFocus SetFontObject SetMotionScriptsWhileDisabled]]):gmatch("%S+") do
+  SetJustifyV SetMaxLetters SetMultiLine SetAutoFocus SetFontObject SetMotionScriptsWhileDisabled]]):gmatch("%S+") do
   NOOP[w] = function() end
 end
-NOOP.SetAlpha = nil
+NOOP.SetAlpha, NOOP.SetHeight, NOOP.SetSize = nil, function() end, nil
 
 local Methods = {}
 local function New(parent, template)
@@ -37,6 +37,9 @@ function Methods:HookScript(e, fn)
 end
 function Methods:Fire(e, ...) if self.scripts[e] then self.scripts[e](self, ...) end end
 function Methods:Click(mouse) if self.enabled then self:Fire("OnClick", mouse or "LeftButton") end end
+function Methods:RegisterUnitEvent(e, unit) self.events[e] = unit end
+function Methods:SetSize(w, h) self.width, self.height = w, h end
+function Methods:GetWidth() return self.width or error("no width yet", 2) end
 function Methods:RegisterEvent(e) self.events[e] = true end
 function Methods:UnregisterEvent(e) self.events[e] = nil end
 function Methods:IsEventRegistered(e) return self.events[e] or false end
@@ -44,7 +47,8 @@ function Methods:Show() local was = self.shown; self.shown = true; if not was th
 function Methods:Hide() local was = self.shown; self.shown = false; if was then self:Fire("OnHide") end end
 function Methods:SetShown(v) if v then self:Show() else self:Hide() end end
 function Methods:IsShown() return self.shown end
-Methods.IsVisible = Methods.IsShown
+function Methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+function Methods:SetParent(p) self.parent = p end
 function Methods:SetEnabled(v) self.enabled = v end
 function Methods:IsEnabled() return self.enabled end
 function Methods:GetParent() return self.parent end
@@ -57,7 +61,11 @@ function Methods:SetFocus() self.focus = true; self:Fire("OnEditFocusGained") en
 function Methods:ClearFocus() self.focus = false; self:Fire("OnEditFocusLost") end
 function Methods:HasFocus() return self.focus or false end
 function Methods:GetText() return self.text end
-function Methods:Insert(t) self:SetText(self.text .. t) end
+function Methods:GetCursorPosition() return self.cursor or #self.text end
+function Methods:Insert(t)
+  local at = self:GetCursorPosition()
+  self:SetText(self.text:sub(1, at) .. t .. self.text:sub(at + 1))
+end
 function Methods:GetRight() return 500 end
 function Methods:SetText(t)
   self.text = t
@@ -104,9 +112,39 @@ GameTooltip = { SetOwner = function() end, SetText = function(_, t) Game.tip = t
 GameTooltip_Hide = function() end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) Game.chat[#Game.chat + 1] = m end }
 SlashCmdList = {}
+Game.map, Game.instance = 1454, false -- Orgrimmar
+IsInInstance = function() return Game.instance end
+C_Map = { GetBestMapForUnit = function() return Game.map end,
+  GetMapInfo = function(id) return { parentMapID = id == 9001 and 1454 or id == 1411 and 1414 or 0 } end }
+Settings = {
+  RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+  RegisterAddOnCategory = function(category) Game.category = category end,
+}
 unpack = unpack
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-time = os.time; date = os.date
+-- the clock starts at noon today and moves with Game.Wait
+local noon = os.date("*t"); noon.hour, noon.min, noon.sec = 12, 0, 0
+local START = os.time(noon) - 1000
+Game.days = 0
+time = function(t) if t then return os.time(t) end return START + math.floor(Game.now) + Game.days * 86400 end
+date = os.date
+GetMoneyString = function(copper)
+  assert(type(copper) == "number", "GetMoneyString needs a number")
+  return ("%dg%ds%dc"):format(copper / 10000, copper % 10000 / 100, copper % 100)
+end
+BreakUpLargeNumbers = tostring
+-- trades: Game.trade = { "Bram", "Oak", "guid", money, enchant, item, mine }
+ERR_TRADE_COMPLETE = "Trade complete."
+GetTargetTradeMoney = function() return Game.trade and Game.trade.money or 0 end
+GetPlayerTradeMoney = function() return Game.trade and Game.trade.mine or 0 end
+GetTradeTargetItemInfo = function(i)
+  if i == 7 and Game.trade.enchant then return "Robe", 1, 1, 2, true, Game.trade.enchant, 1 end
+end
+GetTradePlayerItemInfo = function(i)
+  if i == 1 and Game.trade.item then return "Thing", 1, 1, 2, nil, false, false, Game.trade.item end
+end
+Enum = { TooltipDataType = { Unit = 2 } }
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) Game.unitTooltip = fn end }
 GetTime = function() return Game.now end
 C_Timer = {
   After = function(s, fn) Game.timers[#Game.timers + 1] = { at = Game.now + s, fn = fn } end,
@@ -131,12 +169,17 @@ function Game.Event(event, ...)
     f:Fire("OnEvent", event, ...)
   end
 end
-PlaySound = function() Game.sounds = Game.sounds + 1 end
+PlaySound = function(kit)
+  Game.sounds, Game.lastSound = Game.sounds + 1, kit
+  return true, Game.sounds
+end
+StopSound = function(handle) Game.stopped = handle end
+MenuResponse = { Open = 1, Refresh = 2, Close = 3, CloseAll = 4 }
 GetRealZoneText = function() return Game.zone end
 GetPlayerInfoByGUID = function(guid) if Game.guids[guid] then return "x", Game.guids[guid] end end
 RAID_CLASS_COLORS = { WARRIOR = { colorStr = "ffc69b6d" } }
-local units = { player = { "Cpt", "Havokzz", "guid-me" } }
-local function Unit(u) return units[u] or Game.group[tonumber(u:match("%d+") or 0)] end
+local units = { player = { "Test", "Er", "guid-me" } }
+local function Unit(u) if u == "NPC" then return Game.trade end return units[u] or Game.group[tonumber(u:match("%d+") or 0)] end
 UnitFullName = function(u) local x = Unit(u); if x then return x[1], x[2] end end
 UnitGUID = function(u) local x = Unit(u); return x and x[3] end
 UnitExists = function(u) return Unit(u) ~= nil end
@@ -198,10 +241,12 @@ C_FriendList = {
 -- the character: Tailoring (read) and Blacksmithing (not read yet)
 GetProfessions = function() return 1, 2 end
 GetProfessionInfo = function(i)
-  if i == 1 then return "Tailoring", nil, 300, 300, 0, 0, 197 end
+  if i == 1 then return "Tailoring", nil, Game.tailoring or 300, 300, 0, 0, 197 end
   return "Blacksmithing", nil, 300, 300, 0, 0, 164
 end
+Game.link = "|cffffd000|Htrade:Player-1-0A:2018:164|h[Blacksmithing]|h|r"
 C_TradeSkillUI = {
+  GetTradeSkillListLink = function() return Game.link end,
   GetBaseProfessionInfo = function() return { professionName = "Blacksmithing", professionID = 164 } end,
   GetAllRecipeIDs = function() return { 16623 } end,
   GetRecipeInfo = function() return { learned = true, name = "Thorium Shield Spike", icon = 7 } end,
