@@ -19,6 +19,7 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 
 - Portal requests show only for the cities you have a portal to, and water requests once you can conjure level 55 water.
 - If your level is high enough but you haven't learned that portal yet, the request is greyed out and tells you which one to learn.
+- Click the icon of a portal request to cast it.
 
 ## Where they are
 
@@ -52,9 +53,10 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 ## Also
 
 - **Pause** stops tracking until you next log in.
+- The **-** button shrinks the window to a small title bar that counts your requests. New ones don't open it.
 - The window closes by itself when you leave a major city. You can turn that off.
 - Pick one of seven alert sounds, or none.
-- Blacklist players you don't want to see.
+- Blacklist players you don't want to see: right-click a request, or type their name in the settings. Remove them there too.
 
 ## Good to know
 

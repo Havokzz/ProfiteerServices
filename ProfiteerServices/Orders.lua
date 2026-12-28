@@ -169,6 +169,31 @@ function Orders.Blacklist(order)
   Changed(true)
 end
 
+-- Adds someone by name, without a request of theirs. It has to be the full name, as every character has a surname:
+-- "Bram" alone would never match anyone. Returns whether they're on the list now.
+function Orders.BlacklistName(text)
+  local name = ns.DisplayName(text):match("^%s*(.-)%s*$"):gsub("%s+", " ")
+  if not name:find(" ") then
+    ns.Print("type their full name, such as Bram Oak.")
+    return false
+  end
+  name = name:gsub("[^ ]+", function(word) return word:sub(1, 1):upper() .. word:sub(2) end)
+  local key = ns.NameKey(name)
+  if ns.db.blacklist[key] then
+    ns.Print(ns.db.blacklist[key] .. " is already on the blacklist.")
+    return true
+  end
+  ns.db.blacklist[key] = name
+  ns.Print("blacklisted " .. name .. ".")
+  local order = Orders.Find(key)
+  if order then
+    Orders.Remove(order)
+    Changed(true)
+  end
+  ns.Options.Refresh()
+  return true
+end
+
 function Orders.Invite(order)
   if not order.demo then
     if IsInGroup() and C_PartyInfo.CanInvite and not C_PartyInfo.CanInvite() then

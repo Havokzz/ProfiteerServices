@@ -120,8 +120,11 @@ say("Yell", "Zed Zee", "LF tailor", "guid-zed")
 is("order recorded", #L, 2)
 is("row under the mouse unchanged", row(1).order, under)
 Game.Wait(2); is("still unchanged", row(1).order, under)
+is("new one listed below meanwhile", row(2).order.name, "Zed Zee"); is("once", #Game.rows, 2)
+under.zone = "Durotar"; ns.List.Refresh(); is("a location found meanwhile shows at once", row(1).zone.label.text, "Durotar")
+under.zone = nil
 Game.mouseOver = false
-Game.Wait(1); is("caught up", row(1).order.name, "Zed Zee")
+Game.Frame(); is("caught up straight away", row(1).order.name, "Zed Zee"); is("still two", #Game.rows, 2)
 
 -- the right-click menu, from the row and from its buttons
 row(1):Click("RightButton"); is("menu from the row", Game.menu.title, "Zed Zee")
@@ -231,6 +234,27 @@ ProfiteerServicesDB.blacklist.realname = nil
 for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
 SlashCmdList.PROFITEERSERVICES(""); is("toggle hides", ProfiteerServicesFrame:IsShown(), false)
 SlashCmdList.PROFITEERSERVICES(""); is("toggle shows", ProfiteerServicesFrame:IsShown(), true)
+
+-- minimized: a title bar with the number of requests, which new ones don't open
+do
+  local W = ProfiteerServicesFrame
+  local had = #ns.Orders.Shown()
+  ns.Options.Show(); W.minimize:Click()
+  is("small", W.width, 200); is("title bar high", W.height, 28); is("contents gone", W.body:IsShown(), false)
+  is("still there", W:IsShown(), true); is("settings closed too", ns.Options.blacklistAdd:IsVisible(), false)
+  is("kept by its corner", ns.db.point[1], "TOPRIGHT")
+  local heard = Game.sounds
+  say("General", "Mini Mal", "LF tailor", "guid-mini")
+  is("stays small", W.width, 200); is("still heard", Game.sounds, heard + 1)
+  is("counts them", W.title.text, ("Profiteer Services (%d)"):format(had + 1))
+  W:Hide(); say("General", "Mini Two", "LF tailor", "guid-mini2")
+  is("comes back small", W:IsShown() and W.width, 200)
+  W.minimize:Click(); is("full again", W.width, 440); is("contents back", W.body:IsShown(), true)
+  is("with the new ones", row(1).order.name, "Mini Two"); is("plain title", W.title.text, "Profiteer Services")
+  W.minimize:Click(); SlashCmdList.PROFITEERSERVICES(""); is("/pserv opens it fully", W:IsShown() and W.width, 440)
+  W.minimize:Click(); ns.History.Toggle(); is("so does the history", W.width, 440); ns.History.Hide()
+  ns.Orders.Remove(ns.Orders.Find("minimal")); ns.Orders.Remove(ns.Orders.Find("minitwo")); ns.List.Refresh(true)
+end
 for _, c in ipairs({ "status", "log", "help", "reset", "test LF tailor", "yell" }) do SlashCmdList.PROFITEERSERVICES(c) end
 
 -- the advert: starter text, posting, the wait, the channel
@@ -263,10 +287,7 @@ is("listed under AddOns", Game.category and Game.category.name, "Profiteer Servi
 local options = Game.category.frame
 W:Hide()
 options:Show()
-local typing
-for _, f in ipairs(Game.frames) do
-  if f.scripts.OnTextChanged then typing = f end
-end
+local typing = ns.Options.advert
 is("settings there", typing and typing:IsVisible(), true)
 is("with the advert", typing:GetText(), "LFW Blacksmith & Tailor, PST!")
 is("without opening the window", W:IsShown(), false)
@@ -278,10 +299,7 @@ options:Hide(); is("gone with it", typing:IsVisible(), false)
 
 -- the settings: advert box, ticks, blacklist
 W.settings:Click()
-local box
-for _, f in ipairs(Game.frames) do
-  if f.scripts.OnTextChanged then box = f end
-end
+local box = ns.Options.advert
 is("one set of controls", box, typing); is("open beside the window", box:IsVisible(), true)
 is("box has the starter", box:GetText(), "LFW Blacksmith & Tailor, PST!")
 is("starter isn't saved", ProfiteerServicesCharDB.advert.text, nil)
@@ -329,6 +347,23 @@ ns.Orders.Blacklist(ns.Orders.Find("ignor"))
 is("blacklist shown in settings", Game.names[1] and Game.names[1].name.text, "Ig Nor")
 Game.names[1].remove:Click()
 is("removed there", next(ns.db.blacklist), nil); is("list emptied", #Game.names, 0)
+-- and by name, with no request from them
+local name, add = ns.Options.blacklistName, ns.Options.blacklistAdd
+name:SetText("  bram   oak "); add:Click()
+is("added by name", ns.db.blacklist.bramoak, "Bram Oak"); is("in the list", Game.names[1] and Game.names[1].name.text, "Bram Oak")
+is("box emptied", name:GetText(), "")
+say("Trade", "Bram Oak", "LF tailor", "guid-bram"); is("never shown", ns.Orders.Find("bramoak"), nil)
+name:SetText("Bram-Oak"); name:Fire("OnEnterPressed"); is("not twice", #Game.names, 1)
+name:SetText("Bram"); add:Click(); is("a first name alone isn't added", #Game.names, 1); is("and stays to finish", name:GetText(), "Bram")
+is("says why", Game.chat[#Game.chat]:find("full name", 1, true) ~= nil, true)
+name:SetText("élan oak"); add:Click(); is("accents left alone", ns.db.blacklist["élanoak"], "élan Oak")
+ns.db.blacklist["élanoak"] = nil; ns.Options.Refresh()
+name:SetText("   "); add:Click(); is("nothing typed", #Game.names, 1); name:SetText("")
+Game.names[1].remove:Click(); is("taken off again", next(ns.db.blacklist), nil)
+say("Trade", "Bram Oak", "LF tailor", "guid-bram"); is("shown again after", ns.Orders.Find("bramoak") ~= nil, true)
+SlashCmdList.PROFITEERSERVICES("blacklist add bram oak"); is("command", ns.db.blacklist.bramoak, "Bram Oak")
+is("their request goes", ns.Orders.Find("bramoak"), nil); is("settings follow", #Game.names, 1)
+SlashCmdList.PROFITEERSERVICES("blacklist remove BRAM OAK"); is("command removes", next(ns.db.blacklist), nil)
 W.settings:Click()
 
 -- a station needs the skill: Tailoring is 300 at first, then 210
@@ -409,6 +444,23 @@ Game.Event("SPELLS_CHANGED"); Game.Wait(2)
 is("normal once learned", row(1).icon.texture.gray, false); is("invite works", row(1).invite:IsEnabled(), true)
 is("spell icon", row(1).icon.texture.texturePath, "spell11420")
 is("message back", row(1).msg.text, "LF portal TB")
+-- its icon casts it, with a protected button that's only there under the mouse and out of combat
+is("not made until it's needed", ProfiteerServicesCast, nil)
+Game.spellNames = { [11420] = "Portal: Thunder Bluff" }
+local function hover() Game.mouseOver = true; row(1).icon:Fire("OnEnter"); Game.Frame() end
+hover(); local cast = ProfiteerServicesCast
+is("there on hover", cast:IsShown(), true); is("outside the window", cast.parent, UIParent)
+is("casts on a left click", cast.attributes["*type1"], "spell"); is("the portal", cast.attributes.spell, "Portal: Thunder Bluff")
+cast:Fire("OnEnter"); is("says so", Game.tip:find("Click to cast", 1, true) ~= nil, true)
+cast:Fire("PostClick", "RightButton"); is("right click: the menu", Game.menu.title, "Tee Bee")
+row(1).icon.left = 140; Game.Frame(); is("goes when the row moves", cast:IsShown(), false); row(1).icon.left = nil
+hover(); Game.mouseOver = false; Game.Frame(); is("goes with the mouse", cast:IsShown(), false)
+hover(); W:Hide(); Game.Frame(); is("goes with the window", cast:IsShown(), false); W:Show()
+hover(); Game.Event("PLAYER_REGEN_DISABLED"); is("goes when combat starts", cast:IsShown(), false)
+Game.combat = true; hover(); is("not in combat", cast:IsShown(), false); Game.combat = false
+Game.spellNames = nil; hover(); is("the spell's number without a name", cast.attributes.spell, 11420)
+local before = row(1).order; row(1).order = { result = before.result }; Game.Frame()
+is("never someone else's", cast:IsShown(), false); row(1).order = before; Game.mouseOver = false; Game.Frame()
 say("Trade", "Tee Bee", "any mage port?", "guid-t")
 is("vaguer repeat keeps the city", row(1).want.text, "Portal: Thunder Bluff")
 say("Trade", "Wat Er", "WTB water", "guid-w"); is("no water yet", #L, 1)
@@ -611,7 +663,7 @@ Game.zone = "Undercity"; Game.Wait(2); is("in Undercity: theirs instead", names(
 Game.zone = "Orgrimmar"; Game.Wait(2); is("and back", names(), "Near Un")
 ns.Orders.Invite(row(1).order); Game.zone = "Undercity"; Game.Wait(2); is("one you invited stays", names(), "Far Near Un")
 Game.zone = "Orgrimmar"; Game.Wait(2)
-Game.mouseOver = true; Game.zone = "Undercity"; Game.Wait(3); is("nothing moves under the mouse", names(), "Near Un")
+Game.mouseOver = true; Game.zone = "Undercity"; Game.Wait(3); is("nothing moves under the mouse", names(), "Near Un Far")
 Game.mouseOver = false; Game.zone = "Orgrimmar"; Game.Wait(2)
 Game.class, Game.spells = "MAGE", { [11417] = true, [11418] = true, [10140] = true }
 Game.Event("SPELLS_CHANGED"); Game.Wait(2)

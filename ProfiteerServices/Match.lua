@@ -66,6 +66,40 @@ local function Words(s)
 end
 Match.Words = Words
 
+-- Is a one letter off b: one wrong, missing or extra, or two swapped?
+local function OneOff(a, b)
+  if math.abs(#a - #b) > 1 then return false end
+  local i = 1
+  while a:byte(i) == b:byte(i) do i = i + 1 end -- they're never the same word
+  if #a > #b then return a:sub(i + 1) == b:sub(i) end
+  if #a < #b then return a:sub(i) == b:sub(i + 1) end
+  return a:sub(i + 1) == b:sub(i + 1)
+    or (a:sub(i, i) == b:sub(i + 1, i + 1) and a:sub(i + 1, i + 1) == b:sub(i, i) and a:sub(i + 2) == b:sub(i + 2))
+end
+
+local NOT_TYPO = Set(ns.NOT_TYPOS)
+for _, w in ipairs(ns.TYPO_WORDS) do NOT_TYPO[w] = true end
+
+-- The words of a chat line, with small typos in the long ones put right and "leather worker" made one word.
+local function LineWords(s)
+  local out = {}
+  for _, w in ipairs(Words(s)) do
+    if #w >= 5 and not NOT_TYPO[w] then
+      for _, right in ipairs(ns.TYPO_WORDS) do
+        if w:byte() == right:byte() and OneOff(w, right) then w = right break end
+      end
+    end
+    local joined = #out > 0 and out[#out] .. w
+    if joined and #joined >= 9 and PROF_WORD[joined] then
+      out[#out] = joined
+    else
+      out[#out + 1] = w
+    end
+  end
+  return out
+end
+Match.LineWords = LineWords
+
 -- "Enchant Weapon - Crusader" -> "weapon", "Crusader"
 function Match.ParseEnchant(name)
   local slot, effect = tostring(name or ""):match("^Enchant (.-) %- (.+)$")
@@ -221,12 +255,13 @@ local PLACE_GOING, PLACE_NOT_THERE, PLACE_NOT = Set(ns.PLACE_GOING), Set(ns.PLAC
 -- than one.
 function Match.CityIn(msg, list, isPortal)
   local _, text = Match.Split(msg)
-  local tokens = Words((text:gsub("@", " at ")))
+  local tokens = LineWords((text:gsub("@", " at ")))
   for _, t in ipairs(tokens) do
     if PLACE_NOT[t] then return nil end
   end
   local place
-  for _, f in ipairs(Cities(tokens, list)) do
+  local found = Cities(tokens, list)
+  for i, f in ipairs(found) do
     local prev, next_ = tokens[f.at - 1] or "", tokens[f.to] or ""
     local first = f.at -- of the city and the word that goes with it
     local there
@@ -234,7 +269,9 @@ function Match.CityIn(msg, list, isPortal)
       there, first = true, f.at - 1
       if PLACE_GOING[tokens[first - 1] or ""] then return nil end
     elseif isPortal then
-      there = prev == "from" or (next_ == "to" and prev ~= "to" and not PORTAL[prev])
+      -- "port uc to org" is from uc, but "port uc to sell" isn't
+      local toCity = found[i + 1] and found[i + 1].at == f.to + 1
+      there = prev == "from" or (next_ == "to" and prev ~= "to" and (toCity or not PORTAL[prev]))
       if not there and (prev == "or" or prev == "and") then return nil end
     else
       -- "darn" is a word of its own
@@ -296,7 +333,7 @@ end
 -- or nil and why the mage can't do it, or nothing when it isn't a mage's request.
 local function ClassifyMage(text, links, ask, mage, reply)
   -- "org -> uc", "org > uc"
-  local tokens = Words((text:gsub("%-*>+", " to ")))
+  local tokens = LineWords((text:gsub("%-*>+", " to ")))
   local n, portAt, polite, mageSaid = #tokens, nil, false, false
   for i = 1, n do
     local t = tokens[i]
@@ -451,7 +488,7 @@ local function Classify(msg, book, reply)
   local links, text = Match.Split(msg)
   -- trade shorthand: "N> tailor" needs, "B> " buys, "S> " sells
   text = (" " .. text):gsub("(%s)[nN]%s*>", "%1need "):gsub("(%s)[bB]%s*>", "%1wtb "):gsub("(%s)[sS]%s*>", "%1wts ")
-  local tokens = Words(text)
+  local tokens = LineWords(text)
   local n = #tokens
 
   -- asking words

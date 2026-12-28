@@ -72,6 +72,7 @@ end
 -- parts of the request.
 local function Steps()
   local window = ProfiteerServicesFrame
+  local mage = ns.Book.Mage()
   local list = {
     { "Requests show up here", "When someone in chat wants something you can make or cast, they're listed here by "
       .. "themselves. This one is made up, to show you around.", function(row) return row end },
@@ -80,7 +81,8 @@ local function Steps()
       .. "somewhere else, and ? isn't known yet. Right-click for more, such as blacklisting the player.",
       function(row) return row end, OtherButtons },
     { "Invite them", "Click Invite to ask them into your group. Once they've joined, this button says whether "
-      .. "they've paid you.", function(row) return row and row.invite end, AroundInvite },
+      .. "they've paid you." .. (mage and next(mage.known) and " For a portal, click the icon to cast it." or ""),
+      function(row) return row and row.invite end, AroundInvite },
     { "Post your advert", "One click posts your advert. In Settings you can change what it says, add links to your "
       .. "professions and choose which chat to watch.", function() return window.post, window.settings end },
     { "Your tips", "Gold a customer trades you is counted as a tip. History shows what you've earned and who "

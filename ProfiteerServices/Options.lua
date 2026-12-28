@@ -7,7 +7,7 @@ local Options = {}
 ns.Options = Options
 local UI, T = ns.UI, ns.Theme
 
-local WIDTH, HEIGHT = 300, 448
+local WIDTH, HEIGHT = 300, 476
 local PAD = 12
 
 local page, panel, canvas
@@ -90,6 +90,7 @@ local function CreateAdvert(top)
   counter:SetPoint("TOPRIGHT", -PAD, top - 2)
 
   advert = UI.EditBox(page, WIDTH - PAD * 2, 74)
+  Options.advert = advert
   advert.holder:SetPoint("TOPLEFT", PAD, top - 18)
   advert:SetScript("OnTextChanged", function(self)
     ns.Advert.SetText(self:GetText())
@@ -194,9 +195,27 @@ local function CreateBlacklist(top)
   local head = UI.Text(page, "GameFontNormal", "title")
   head:SetPoint("TOPLEFT", PAD, top)
   head:SetText("Blacklist")
+
+  local name = UI.EditBox(page, WIDTH - PAD * 2 - 66, 22)
+  name.holder:SetPoint("TOPLEFT", PAD, top - 18)
+  name:SetMaxLetters(40)
+  local hint = UI.Text(name.holder, nil, "muted")
+  hint:SetPoint("LEFT", 7, 0)
+  hint:SetText("Full name, such as Bram Oak")
+  name:SetScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
+  local function Add()
+    if name:GetText():find("%S") and ns.Orders.BlacklistName(name:GetText()) then name:SetText("") end
+  end
+  name:SetScript("OnEnterPressed", function(self) Add(); self:ClearFocus() end)
+  local add = UI.Button(page, 60, 22)
+  add:SetPoint("LEFT", name.holder, "RIGHT", 6, 0)
+  add:SetText("Add")
+  add:SetScript("OnClick", Add)
+  Options.blacklistName, Options.blacklistAdd = name, add
+
   -- its size has to be set before the scroll box is, or its rows are never drawn
   blackBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
-  blackBox:SetPoint("TOPLEFT", PAD, top - 18)
+  blackBox:SetPoint("TOPLEFT", PAD, top - 46)
   blackBox:SetPoint("BOTTOMRIGHT", -PAD - 14, PAD)
   UI.ScrollList(page, blackBox, 22, function(row, item)
     if not row.made then
@@ -216,10 +235,10 @@ local function CreateBlacklist(top)
     row.name:SetText(item.name)
   end)
   blackEmpty = UI.Text(page, nil, "muted")
-  blackEmpty:SetPoint("TOPLEFT", PAD, top - 22)
+  blackEmpty:SetPoint("TOPLEFT", PAD, top - 50)
   blackEmpty:SetWidth(WIDTH - PAD * 2)
   blackEmpty:SetWordWrap(true)
-  blackEmpty:SetText("Nobody. Right-click a request to blacklist the player.")
+  blackEmpty:SetText("Nobody. Type a name above, or right-click a request.")
 end
 
 ---------------------------------------------------------------------------

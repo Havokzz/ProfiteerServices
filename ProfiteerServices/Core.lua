@@ -29,6 +29,7 @@ local defaults = {
   sound = true,
   soundKey = "whisper", -- which of ns.SOUNDS
   city = true,     -- close the window when you leave a major city
+  minimized = false, -- the window is only its title bar
   log = {},        -- near misses, newest last
   tutorial = false, -- whether it has been shown
   blacklist = {},  -- [name key] = name, players whose requests are never shown
@@ -348,11 +349,14 @@ local function ShowLog(arg)
   end
 end
 
--- /pserv blacklist, /pserv blacklist remove Bram Oak
+-- /pserv blacklist, /pserv blacklist add Bram Oak, /pserv blacklist remove Bram Oak
 local function Blacklist(arg)
   local list = ns.db.blacklist
   local action, who = arg:match("^(%S+)%s*(.*)$")
-  if action and action:lower() == "remove" and who ~= "" then
+  if action and action:lower() == "add" and who ~= "" then
+    ns.Orders.BlacklistName(who)
+    return
+  elseif action and action:lower() == "remove" and who ~= "" then
     local key = ns.NameKey(who)
     if list[key] then
       ns.Print("removed " .. list[key] .. " from the blacklist.")
@@ -366,11 +370,11 @@ local function Blacklist(arg)
   local names = {}
   for _, name in pairs(list) do names[#names + 1] = name end
   if #names == 0 then
-    ns.Print("nobody is blacklisted. Right-click a request to blacklist the player.")
+    ns.Print("nobody is blacklisted. Right-click a request, or type /pserv blacklist add <full name>")
     return
   end
   table.sort(names)
-  ns.Print("blacklisted: " .. table.concat(names, ", ") .. ". To remove one: /pserv blacklist remove <name>")
+  ns.Print("blacklisted: " .. table.concat(names, ", ") .. ". To change it: /pserv blacklist add | remove <full name>")
 end
 
 local function Toggle(key)
@@ -447,7 +451,7 @@ SlashCmdList.PROFITEERSERVICES = function(input)
       "  /pserv reset - put the window back in the middle",
       "  /pserv test <line> - check what a chat line would count as",
       "  /pserv log [number|clear] - lines for your professions that were dropped, and why",
-      "  /pserv blacklist [remove <name>] - players whose requests are never shown",
+      "  /pserv blacklist [add | remove <full name>] - players whose requests are never shown",
       "  /pserv general | trade | yell | whisper - watch that channel or not",
       "  /pserv awaycrafts | awayportals - show those requests from other cities too, or not",
       "  /pserv generic - show requests that name no item (\"Enchanter wanted\") or not",

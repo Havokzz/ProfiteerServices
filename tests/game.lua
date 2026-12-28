@@ -67,6 +67,14 @@ function Methods:Insert(t)
   self:SetText(self.text:sub(1, at) .. t .. self.text:sub(at + 1))
 end
 function Methods:GetRight() return 500 end
+function Methods:GetTop() return 600 end
+function Methods:GetLeft() return self.left or 100 end
+function Methods:GetSize() return self.width, self.height end
+function Methods:SetAttribute(k, v)
+  assert(not Game.combat, "protected in combat")
+  self.attributes = self.attributes or {}
+  self.attributes[k] = v
+end
 function Methods:GetBottom() return Game.bottom or 400 end
 function Methods:SetText(t)
   self.text = t
@@ -80,13 +88,14 @@ function Methods:IsMouseOver() return Game.mouseOver end
 -- the scroll box: rows are made straight away, one per order
 function Methods:SetDataProvider(items)
   self.rows = {}
-  for i, data in ipairs(items) do
+  function items.added(i, data)
     local row = New(self)
     row.GetElementDataIndex = function() return i end
     self.view.init(row, data)
     self.rows[i] = row
   end
-  if self.parent == ProfiteerServicesFrame then
+  for i, data in ipairs(items) do items.added(i, data) end
+  if self.parent == ProfiteerServicesFrame.body then
     Game.rows = self.rows
   else
     Game.names = self.rows -- the settings' blacklist
@@ -103,7 +112,13 @@ end
 UIParent = New()
 FriendsFrame = New(); FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
 CreateColor = function(...) return { ... } end
-CreateDataProvider = function(t) return t end
+CreateDataProvider = function(t)
+  local provider = {}
+  for i, v in ipairs(t) do provider[i] = v end
+  function provider:Insert(v) self[#self + 1] = v; self.added(#self, v) end
+  function provider:ForEach(fn) for _, v in ipairs(self) do fn(v) end end
+  return provider
+end
 CreateScrollBoxListLinearView = function() return New() end
 ScrollUtil = { InitScrollBoxListWithScrollBar = function(box, _, view) box.view = view end }
 ScrollBoxConstants = { RetainScrollPosition = true }
@@ -153,6 +168,12 @@ C_Timer = {
   After = function(s, fn) Game.timers[#Game.timers + 1] = { at = Game.now + s, fn = fn } end,
   NewTicker = function(s, fn) Game.ticker = fn end,
 }
+-- one drawn frame
+function Game.Frame()
+  local list = {}
+  for _, f in ipairs(Game.frames) do if f.scripts.OnUpdate and f:IsVisible() then list[#list + 1] = f end end
+  for _, f in ipairs(list) do f:Fire("OnUpdate", 0.01) end
+end
 function Game.Wait(seconds)
   for _ = 1, seconds do
     Game.now = Game.now + 1
@@ -162,6 +183,7 @@ function Game.Wait(seconds)
     end
     for _, t in ipairs(due) do t.fn() end
     if Game.ticker then Game.ticker() end
+    Game.Frame()
   end
 end
 function Game.Event(event, ...)
@@ -201,7 +223,8 @@ UnitClass = function() return "x", Game.class end
 UnitLevel = function() return Game.level end
 UnitFactionGroup = function() return "Horde", "Horde" end
 C_SpellBook = { IsSpellKnown = function(id) return Game.spells[id] or false end }
-C_Spell = { GetSpellTexture = function(id) return "spell" .. id end }
+C_Spell = { GetSpellTexture = function(id) return "spell" .. id end,
+  GetSpellName = function(id) return Game.spellNames and Game.spellNames[id] end }
 Game.posts, Game.channels = {}, { 1, "General - Orgrimmar", false, 2, "Trade - City", false }
 GetChannelList = function() return unpack(Game.channels) end
 C_ChatInfo = {

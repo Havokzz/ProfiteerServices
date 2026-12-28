@@ -3,8 +3,8 @@
 --   [icon] Bram Oak  Blacksmithing: Thorium Shield Spike     12s  [Invite] x
 --          Orgrimmar  "lf BS to make [Thorium Shield Spike]..."
 --
--- While the mouse is over the rows nothing is added, moved or removed, so an order arriving as you click
--- can't put someone else under your Invite button. The list catches up when the mouse leaves.
+-- While the mouse is over a row nothing moves or goes, so an order arriving as you click can't put someone else
+-- under your Invite button. New ones go at the end meanwhile, and the list is put in order when the mouse leaves.
 
 local _, ns = ...
 
@@ -13,10 +13,12 @@ ns.List = List
 local UI, T = ns.UI, ns.Theme
 
 local WIDTH, HEIGHT = 440, 274
+local SMALL = 200 -- its width when minimized
+local NAME = "Profiteer Services"
 local TITLE, ROW = UI.TITLE, 40
 
-local frame, box, empty, flash, post, pause, tips
-local waiting = false -- changes held back while the mouse is over the rows
+local frame, bar, body, minimize, box, empty, flash, post, pause, tips
+local watch           -- shown while changes are held back, until the mouse leaves the rows
 local zone            -- yours, when the rows were last refreshed
 
 local function Age(seconds)
@@ -160,6 +162,66 @@ local function SetClicks(button, row, left)
 end
 
 ---------------------------------------------------------------------------
+-- Casting a portal from its icon
+--
+-- Only a protected button can cast, and one inside the window would stop the window from opening, closing or moving
+-- in combat. So there's a single one outside it, put over the icon while the mouse is there, and none in combat.
+---------------------------------------------------------------------------
+local cast
+
+local function CanCast(order)
+  local result = order.result
+  return result.kind == "portal" and result.spell and not result.learn and not order.demo and not InCombatLockdown()
+end
+
+local function HideCast()
+  if not InCombatLockdown() then cast:Hide() end
+end
+
+local function CreateCast()
+  cast = CreateFrame("Button", "ProfiteerServicesCast", UIParent, "SecureActionButtonTemplate")
+  cast:Hide()
+  cast:SetFrameStrata("HIGH")
+  cast:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  cast:SetAttribute("*type1", "spell")
+  cast:SetAttribute("useOnKeyDown", false)
+  cast:SetScript("PostClick", function(self, mouse)
+    if mouse == "RightButton" then OpenMenu(self.order) end
+  end)
+  cast:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetHyperlink("spell:" .. self.spell)
+    GameTooltip:AddLine("Click to cast, right-click for options", unpack(T.muted))
+    GameTooltip:Show()
+  end)
+  cast:SetScript("OnLeave", HideCast)
+  cast:SetScript("OnHide", function() GameTooltip:Hide() end)
+  -- it never stays behind when the row under it scrolls, goes, or becomes someone else's
+  cast:SetScript("OnUpdate", function(self)
+    local icon, order = self.row.icon, self.row.order
+    if order ~= self.order or order.result.spell ~= self.spell or not icon:IsVisible() or not self:IsMouseOver()
+      or icon:GetLeft() ~= self.left or icon:GetBottom() ~= self.bottom then
+      HideCast()
+    end
+  end)
+  cast:RegisterEvent("PLAYER_REGEN_DISABLED") -- the last moment it can still be hidden
+  cast:SetScript("OnEvent", HideCast)
+end
+
+-- Not anchored to the icon: that would protect the window too.
+local function ShowCast(row)
+  local left, bottom, spell = row.icon:GetLeft(), row.icon:GetBottom(), row.order.result.spell
+  if not left then return end
+  if not cast then CreateCast() end -- not with the window, which can open in combat
+  cast.row, cast.order, cast.spell, cast.left, cast.bottom = row, row.order, spell, left, bottom
+  cast:SetAttribute("spell", C_Spell.GetSpellName(spell) or spell)
+  cast:SetSize(row.icon:GetSize())
+  cast:ClearAllPoints()
+  cast:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+  cast:Show()
+end
+
+---------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------
 local function CreateRow(row)
@@ -183,7 +245,9 @@ local function CreateRow(row)
   icon.texture = icon:CreateTexture(nil, "ARTWORK")
   icon.texture:SetAllPoints()
   icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  icon:SetScript("OnEnter", WantTooltip)
+  icon:SetScript("OnEnter", function(self)
+    if CanCast(row.order) then ShowCast(row) else WantTooltip(self) end
+  end)
   icon:SetScript("OnLeave", GameTooltip_Hide)
   SetClicks(icon, row, LookUp)
   row.icon = icon
@@ -305,9 +369,13 @@ end
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
+-- Kept by its top right corner, so the minimize button stays where it is when the size changes.
 local function SavePosition()
-  local point, _, relativePoint, x, y = frame:GetPoint(1)
-  ns.db.point = { point, relativePoint, x, y }
+  local right, top = frame:GetRight(), frame:GetTop()
+  if not right then return end
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, top)
+  ns.db.point = { "TOPRIGHT", "BOTTOMLEFT", right, top }
 end
 
 local function Place()
@@ -337,30 +405,67 @@ local function EmptyText(hidden)
       :format(hidden) or "")
 end
 
+local function MouseOverRow()
+  local over = false
+  if box:IsMouseOver() then -- a row can stick out of it
+    box:ForEachFrame(function(row) if row:IsMouseOver() then over = true end end)
+  end
+  return over
+end
+
+-- Minimized, only the title bar is left, with how many requests there are. New ones don't open it.
+local function SetMinimized(small)
+  ns.db.minimized = small
+  if small and frame:GetPoint(1) ~= "TOPRIGHT" then SavePosition() end
+  frame:SetSize(small and SMALL or WIDTH, small and TITLE or HEIGHT)
+  bar:SetPoint("TOPRIGHT", small and -50 or -306, -1) -- the buttons are to the right of it
+  body:SetShown(not small)
+  minimize:SetText(small and "+" or "-")
+  if small then
+    ns.Options.Hide()
+    ns.History.Hide()
+  end
+  List.Refresh(true)
+end
+
 local function Create()
-  frame = UI.Window(UIParent, "ProfiteerServicesFrame", WIDTH, HEIGHT, "Profiteer Services")
+  frame = UI.Window(UIParent, "ProfiteerServicesFrame", WIDTH, HEIGHT, NAME)
   frame:SetFrameStrata("MEDIUM")
   frame:SetToplevel(true)
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
 
-  local bar = CreateFrame("Frame", nil, frame)
+  bar = CreateFrame("Frame", nil, frame)
   bar:SetPoint("TOPLEFT", 1, -1)
-  bar:SetPoint("TOPRIGHT", -284, -1) -- the buttons are to the right of it
   bar:SetHeight(TITLE - 2)
   bar:EnableMouse(true)
   bar:RegisterForDrag("LeftButton")
   bar:SetScript("OnDragStart", function() frame:StartMoving() end)
   bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing(); SavePosition() end)
 
-  local settings = UI.Button(frame, 66, 20)
-  settings:SetPoint("RIGHT", frame.close, "LEFT", -2, 0)
+  minimize = UI.Button(frame, 20, 20)
+  minimize:SetPoint("RIGHT", frame.close, "LEFT", -2, 0)
+  minimize:SetScript("OnClick", function() GameTooltip:Hide(); SetMinimized(not ns.db.minimized) end)
+  minimize:HookScript("OnEnter", function(self)
+    SimpleTooltip(self, ns.db.minimized and "Open" or "Minimize")
+  end)
+  minimize:HookScript("OnLeave", GameTooltip_Hide)
+  frame.minimize = minimize
+
+  -- everything but the title bar: always full size, as the scroll box needs that
+  body = CreateFrame("Frame", nil, frame)
+  body:SetSize(WIDTH, HEIGHT)
+  body:SetPoint("TOPRIGHT")
+  frame.body = body
+
+  local settings = UI.Button(body, 66, 20)
+  settings:SetPoint("RIGHT", minimize, "LEFT", -4, 0)
   settings:SetText("Settings")
   settings:SetScript("OnClick", function() ns.Options.Toggle() end)
   frame.settings = settings
 
-  post = UI.Button(frame, 110, 20)
+  post = UI.Button(body, 110, 20)
   post:SetPoint("RIGHT", settings, "LEFT", -6, 0)
   post:SetMotionScriptsWhileDisabled(true)
   post:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -371,7 +476,7 @@ local function Create()
   post:HookScript("OnLeave", GameTooltip_Hide)
   frame.post = post
 
-  pause = UI.Button(frame, 60, 20)
+  pause = UI.Button(body, 60, 20)
   pause:SetPoint("RIGHT", post, "LEFT", -6, 0)
   pause:SetMotionScriptsWhileDisabled(true)
   pause:SetScript("OnClick", function() ns.SetPaused(true) end)
@@ -380,10 +485,10 @@ local function Create()
   frame.pause = pause
 
   -- the scroll box needs its size before it's set up, or its rows are never drawn
-  box = CreateFrame("Frame", nil, frame, "WowScrollBoxList")
+  box = CreateFrame("Frame", nil, body, "WowScrollBoxList")
   box:SetPoint("TOPLEFT", 4, -TITLE - 2)
   box:SetPoint("BOTTOMRIGHT", -18, 30)
-  UI.ScrollList(frame, box, ROW, function(row, order)
+  UI.ScrollList(body, box, ROW, function(row, order)
     if not row.made then CreateRow(row) end
     row.order = order
     local index = row.GetElementDataIndex and row:GetElementDataIndex()
@@ -391,16 +496,20 @@ local function Create()
     FillRow(row)
   end)
 
-  tips = UI.Text(frame, nil, "muted")
+  watch = CreateFrame("Frame", nil, body)
+  watch:Hide()
+  watch:SetScript("OnUpdate", function() if not MouseOverRow() then List.Refresh() end end)
+
+  tips = UI.Text(body, nil, "muted")
   tips:SetPoint("BOTTOMLEFT", 10, 10)
   frame.tips = tips
-  local history = UI.Button(frame, 66, 20)
+  local history = UI.Button(body, 66, 20)
   history:SetPoint("BOTTOMRIGHT", -6, 6)
   history:SetText("History")
   history:SetScript("OnClick", function() ns.History.Toggle() end)
   frame.history = history
 
-  empty = UI.Text(frame, "GameFontHighlight", "muted")
+  empty = UI.Text(body, "GameFontHighlight", "muted")
   empty:SetPoint("CENTER", box)
   empty:SetWidth(WIDTH - 60)
   empty:SetJustifyH("CENTER")
@@ -424,6 +533,7 @@ local function Create()
     List.UpdateTips()
   end)
   Place()
+  SetMinimized(ns.db.minimized)
 end
 
 -- The Post button's text, or its countdown after a post.
@@ -462,34 +572,51 @@ function List.UpdateTips()
   List.UpdateRows()
 end
 
--- Shows the current orders. Held back while the mouse is over the rows, unless forced (your own click).
+-- Shows the current orders. While the mouse is over a row they're only added to, unless forced (your own click).
+local provider
 function List.Refresh(force)
   if not frame or not frame:IsShown() then return end
-  if not force and #ns.Orders.list > 0 and box:IsMouseOver() then
-    waiting = true
+  local items, hidden = ns.Orders.Shown()
+  local small = ns.db.minimized
+  frame.title:SetText(small and #items > 0 and ("%s (%d)"):format(NAME, #items) or NAME)
+  if small then return end
+  if not force and MouseOverRow() then
+    local listed = {}
+    provider:ForEach(function(order) listed[order] = true end)
+    for i = #items, 1, -1 do
+      if not listed[items[i]] then provider:Insert(items[i]) end
+    end
+    watch:Show()
     List.UpdateRows()
     return
   end
-  waiting, zone = false, ns.Where.MyZone()
-  local items, hidden = ns.Orders.Shown()
-  box:SetDataProvider(CreateDataProvider(items), ScrollBoxConstants.RetainScrollPosition)
+  watch:Hide()
+  zone = ns.Where.MyZone()
+  provider = CreateDataProvider(items)
+  box:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
   empty:SetShown(#items == 0)
   if #items == 0 then empty:SetText(EmptyText(hidden)) end
 end
 
-function List.Show()
+local function Open()
   List.quiet = false -- opened by hand after leaving a city: it behaves as usual again
   if not frame then Create() end
   frame:Show()
 end
 
-function List.Toggle()
-  if frame and frame:IsShown() then frame:Hide() else List.Show() end
+-- Opened by you: at full size.
+function List.Show()
+  Open()
+  if ns.db.minimized then SetMinimized(false) end
 end
 
--- A new order: opens the window if it's hidden, and flashes it.
+function List.Toggle()
+  if frame and frame:IsShown() and not ns.db.minimized then frame:Hide() else List.Show() end
+end
+
+-- A new order: opens the window if it's hidden, still minimized if it was, and flashes it.
 function List.Alert()
-  List.Show()
+  Open()
   flash:Stop()
   flash:Play()
 end
@@ -527,7 +654,7 @@ function List.Tick()
   if not frame or not frame:IsShown() then return end
   List.UpdatePost()
   -- in another zone, other requests are the ones from where you are
-  if (waiting or ns.Where.MyZone() ~= zone) and not box:IsMouseOver() then List.Refresh() end
+  if ns.Where.MyZone() ~= zone then List.Refresh() end
   List.UpdateTips()
 end
 

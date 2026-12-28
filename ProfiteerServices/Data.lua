@@ -1,6 +1,6 @@
 -- Profiteer Services: professions and the word lists the matcher uses.
--- Everything is matched as whole words, lower case, with punctuation removed. No typo matching:
--- a word is either on a list or it isn't.
+-- Everything is matched as whole words, lower case, with punctuation removed. A word is either on a list or it
+-- isn't, except for the long ones in ns.TYPO_WORDS, which may have one letter wrong.
 
 local _, ns = ...
 
@@ -137,7 +137,7 @@ ns.STATIONS = {
 ns.CITIES = {
   Horde = {
     { name = "Orgrimmar", map = 1454, spell = 11417, level = 40,
-      words = { "org", "orgri", "orgrimmar", "ogrimmar", "orgrimar", "og" } },
+      words = { "org", "ogr", "orgri", "orgrim", "orgrimmar", "ogrimmar", "orgrimar", "og" } },
     { name = "Undercity", map = 1458, spell = 11418, level = 40, words = { "uc", "undercity", "under city" } },
     { name = "Thunder Bluff", map = 1456, spell = 11420, level = 50,
       words = { "tb", "thunderbluff", "thunder bluff" } },
@@ -198,6 +198,20 @@ ns.PLACE_NOT_THERE = { "to", "from", "near", "outside", "port", "portal", "summo
 ns.PLACE_NOT_AFTER = { "in", "gate", "gates", "entrance", "zep", "zepp", "zeppelin", "tower", "duel", "duels",
                        "breastplate", "chain", "gauntlets", "gauntlet" } -- Ironforge Breastplate and so on
 ns.PLACE_NOT = { "soon", "later", "tomorrow", "tonight", "omw", "otw", "shortly", "min", "mins", "minute", "minutes" }
+
+---------------------------------------------------------------------------
+-- Typos: these still count with one letter wrong, missing, extra or swapped with the next ("orgrimmer", "protal").
+-- Only long words, as a letter off a short one is usually another word. "chanter" isn't here because of "charter"
+-- and "chapter". Short ones people really get wrong ("ogr") are on the lists above.
+---------------------------------------------------------------------------
+ns.TYPO_WORDS = { "portal", "portals", "teleport", "orgrimmar", "undercity", "thunderbluff", "stormwind", "ironforge",
+                  "darnassus", "enchanter", "enchanters", "enchanting", "enchant", "enchants", "blacksmith",
+                  "blacksmiths", "blacksmithing", "armorsmith", "weaponsmith", "leatherworker", "leatherworkers",
+                  "leatherworking", "tailor", "tailors", "tailoring", "alchemist", "alchemists", "alchemy",
+                  "engineer", "engineers", "engineering", "jewelcrafter", "jewelcrafters", "jewelcrafting",
+                  "inscription" }
+-- real words that are one letter off
+ns.NOT_TYPOS = { "enchanted", "postal" }
 
 -- shown on rows like a profession, but not a profession the game lists
 ns.PROF_BY_KEY.mage = { key = "mage", name = "Mage", noun = "Mage", icon = "Interface\\Icons\\INV_Staff_13" }
