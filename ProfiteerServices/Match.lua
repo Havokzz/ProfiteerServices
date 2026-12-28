@@ -213,6 +213,45 @@ local function Cities(tokens, list)
   return found
 end
 
+local PLACE_NOT_BEFORE, PLACE_NOT_AFTER = Set(ns.PLACE_NOT_BEFORE), Set(ns.PLACE_NOT_AFTER)
+local PLACE_GOING, PLACE_NOT_THERE, PLACE_NOT = Set(ns.PLACE_GOING), Set(ns.PLACE_NOT_THERE), Set(ns.PLACE_NOT)
+
+-- The city someone says they're in: "in org", "at uc", "@tb", or just "LF enchanter org". When they want a portal a
+-- city on its own is where to, but "from org" and "org to uc" count. nil if they don't say, or if it could be more
+-- than one.
+function Match.CityIn(msg, list, isPortal)
+  local _, text = Match.Split(msg)
+  local tokens = Words((text:gsub("@", " at ")))
+  for _, t in ipairs(tokens) do
+    if PLACE_NOT[t] then return nil end
+  end
+  local place
+  for _, f in ipairs(Cities(tokens, list)) do
+    local prev, next_ = tokens[f.at - 1] or "", tokens[f.to] or ""
+    local first = f.at -- of the city and the word that goes with it
+    local there
+    if prev == "in" or prev == "at" then
+      there, first = true, f.at - 1
+      if PLACE_GOING[tokens[first - 1] or ""] then return nil end
+    elseif isPortal then
+      there = prev == "from" or (next_ == "to" and prev ~= "to" and not PORTAL[prev])
+      if not there and (prev == "or" or prev == "and") then return nil end
+    else
+      -- "darn" is a word of its own
+      there = not (PLACE_GOING[prev] or PLACE_NOT_THERE[prev] or PLACE_NOT_THERE[tokens[f.at]])
+    end
+    if there then
+      for i = math.max(1, first - 3), first - 1 do
+        if PLACE_NOT_BEFORE[tokens[i]] then return nil end
+      end
+      if PLACE_NOT_AFTER[next_] then return nil end
+      if place and place ~= f.city then return nil end -- "org or uc"
+      place = f.city
+    end
+  end
+  return place
+end
+
 -- Going back from position i over filler words, is there an asking word? "LF a mage for [port]"
 local function AskedFor(tokens, i, isCity)
   for j = i - 1, 1, -1 do

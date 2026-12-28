@@ -113,11 +113,12 @@ GameTooltip = { SetOwner = function() end, SetText = function(_, t) Game.tip = t
 GameTooltip_Hide = function() end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) Game.chat[#Game.chat + 1] = m end }
 SlashCmdList = {}
+Game.maps = { [1454] = "Orgrimmar", [1456] = "Thunder Bluff", [1458] = "Undercity", [1453] = "Stormwind City" }
 Game.map, Game.instance = 1454, false -- Orgrimmar
 InCombatLockdown = function() return Game.combat or false end
 IsInInstance = function() return Game.instance end
 C_Map = { GetBestMapForUnit = function() return Game.map end,
-  GetMapInfo = function(id) return { parentMapID = id == 9001 and 1454 or id == 1411 and 1414 or 0 } end }
+  GetMapInfo = function(id) return { name = Game.maps[id], parentMapID = id == 9001 and 1454 or id == 1411 and 1414 or 0 } end }
 Settings = {
   RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
   RegisterAddOnCategory = function(category) Game.category = category end,

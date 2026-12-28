@@ -7,7 +7,7 @@ local Options = {}
 ns.Options = Options
 local UI, T = ns.UI, ns.Theme
 
-local WIDTH, HEIGHT = 300, 424
+local WIDTH, HEIGHT = 300, 448
 local PAD = 12
 
 local page, panel, canvas
@@ -154,12 +154,18 @@ local function CreateChecks(top)
   Check("yell", "Yell", PAD + 132, top - 16)
   Check("whisper", "Whispers", PAD + 186, top - 16,
     "For 15 minutes after your advert, short answers like \"inv\" or \"org pls\" count too.")
-  Check("generic", "Requests that name no item", PAD - 4, top - 40,
+  local away = "Also show people who are somewhere else, or whose location isn't known (?), as for most of Trade."
+  local other = UI.Text(page)
+  other:SetPoint("TOPLEFT", PAD, top - 45)
+  other:SetText("Other cities:")
+  Check("awayCrafts", "Professions", PAD + 74, top - 40, away)
+  Check("awayPortals", "Portals, water", PAD + 168, top - 40, away)
+  Check("generic", "Requests that name no item", PAD - 4, top - 64,
     "Such as \"LF enchanter\". Turn it off to only see items and enchants you can make.")
-  Check("sound", "Sound on a new request", PAD - 4, top - 64)
+  Check("sound", "Sound on a new request", PAD - 4, top - 88)
   soundButton = UI.Button(page, 96, 20)
   Options.soundButton = soundButton
-  soundButton:SetPoint("TOPRIGHT", -PAD, top - 65)
+  soundButton:SetPoint("TOPRIGHT", -PAD, top - 89)
   soundButton:SetScript("OnClick", SoundMenu)
   soundButton:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -167,7 +173,7 @@ local function CreateChecks(top)
     GameTooltip:Show()
   end)
   soundButton:HookScript("OnLeave", GameTooltip_Hide)
-  Check("city", "Close the window when I leave a city", PAD - 4, top - 88,
+  Check("city", "Close the window when I leave a city", PAD - 4, top - 112,
     "It stays closed, without sounds, until you're back in a major city or open it yourself.")
 end
 
@@ -224,7 +230,7 @@ local function CreatePage(parent)
   page:SetSize(WIDTH, HEIGHT)
   CreateAdvert(-8)
   CreateChecks(-166)
-  CreateBlacklist(-284)
+  CreateBlacklist(-308)
   -- the game puts links in its own chat box only, so ours listens in
   if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", InsertLink) end
   if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", InsertLink) end

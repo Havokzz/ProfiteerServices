@@ -136,15 +136,16 @@ ns.STATIONS = {
 -- "if" is Ironforge only next to a portal word or "to" (see Match.lua)
 ns.CITIES = {
   Horde = {
-    { name = "Orgrimmar", spell = 11417, level = 40,
+    { name = "Orgrimmar", map = 1454, spell = 11417, level = 40,
       words = { "org", "orgri", "orgrimmar", "ogrimmar", "orgrimar", "og" } },
-    { name = "Undercity", spell = 11418, level = 40, words = { "uc", "undercity", "under city" } },
-    { name = "Thunder Bluff", spell = 11420, level = 50, words = { "tb", "thunderbluff", "thunder bluff" } },
+    { name = "Undercity", map = 1458, spell = 11418, level = 40, words = { "uc", "undercity", "under city" } },
+    { name = "Thunder Bluff", map = 1456, spell = 11420, level = 50,
+      words = { "tb", "thunderbluff", "thunder bluff" } },
   },
   Alliance = {
-    { name = "Stormwind", spell = 10059, level = 40, words = { "sw", "stormwind", "storm wind" } },
-    { name = "Ironforge", spell = 11416, level = 40, words = { "if", "ironforge", "iron forge" } },
-    { name = "Darnassus", spell = 11419, level = 50,
+    { name = "Stormwind", map = 1453, spell = 10059, level = 40, words = { "sw", "stormwind", "storm wind" } },
+    { name = "Ironforge", map = 1455, spell = 11416, level = 40, words = { "if", "ironforge", "iron forge" } },
+    { name = "Darnassus", map = 1457, spell = 11419, level = 50,
       words = { "darn", "darna", "darnassus", "darnasus", "darnassuss" } },
   },
 }
@@ -182,6 +183,21 @@ ns.REPLY_NOT_FIRST = { "no", "nah", "nvm", "nevermind", "ty", "tyvm", "tysm", "t
 ns.REPLY_NOT = { "already", "nvm", "nevermind", "anymore" }
 -- asking about something, unless it's "how much"
 ns.REPLY_ABOUT = { "where", "how", "when", "why", "trainer", "trainers" }
+
+---------------------------------------------------------------------------
+-- "need fiery weapon in org", "LF enchanter org": where the customer says they are. Not when they say otherwise ("not
+-- in org", "will be in org", "in org soon", "at org gates"), are on their way, or ask where you are.
+---------------------------------------------------------------------------
+ns.PLACE_NOT_BEFORE = { "not", "isnt", "arent", "dont", "cant", "wont", "never", "was", "were", "left", "be", "will",
+                        "ill", "meet", "meeting", "if", "when", "once", "until", "till", "before", "after" }
+-- right before the city, or the "in" in front of it
+ns.PLACE_GOING = { "arrive", "arriving", "land", "landing", "get", "getting", "go", "going", "heading", "headed",
+                   "travel", "come", "coming", "fly", "flying", "run", "running", "visit", "you", "u", "of" }
+-- right before a city with no "in" or "at"
+ns.PLACE_NOT_THERE = { "to", "from", "near", "outside", "port", "portal", "summon", "summons", "darn" }
+ns.PLACE_NOT_AFTER = { "in", "gate", "gates", "entrance", "zep", "zepp", "zeppelin", "tower", "duel", "duels",
+                       "breastplate", "chain", "gauntlets", "gauntlet" } -- Ironforge Breastplate and so on
+ns.PLACE_NOT = { "soon", "later", "tomorrow", "tonight", "omw", "otw", "shortly", "min", "mins", "minute", "minutes" }
 
 -- shown on rows like a profession, but not a profession the game lists
 ns.PROF_BY_KEY.mage = { key = "mage", name = "Mage", noun = "Mage", icon = "Interface\\Icons\\INV_Staff_13" }

@@ -35,6 +35,8 @@ local L = ns.Orders.list
 Game.Event("ADDON_LOADED", "ProfiteerServices")
 Game.Event("PLAYER_LOGIN")
 Game.guids["guid-bram"] = "WARRIOR"
+is("other cities: professions on", ns.db.awayCrafts, true); is("portals off", ns.db.awayPortals, false)
+ns.db.awayPortals = true -- on for the rest; "only from where you are" has its own part below
 
 -- not orders: your own line (full name in chat, first name in UnitName), other channels
 say("Trade", "Test Er", "LF tailor", "guid-me")
@@ -554,6 +556,86 @@ W.post:Click(); whisper("Late One", "org", "guid-late"); is("posting makes it fr
 wipe(ns.Tips.List()); ns.Orders.Remove(L[1])
 Game.class, Game.spells = "WARRIOR", {}; Game.Event("SPELLS_CHANGED"); Game.Wait(2)
 
+-- a city in the message
+Game.zone = "Orgrimmar"
+say("Trade", "Say Place", "LF tailor in org", "guid-place")
+is("the city they say", row(1).zone.label.text, "Orgrimmar"); is("in your zone", ns.Where.State(L[1]), "here")
+row(1).zone:Fire("OnEnter"); is("tooltip says how it's known", Game.tip:find("From their message", 1, true) ~= nil, true)
+say("Trade", "Say Place", "LF tailor uc", "guid-place"); is("they moved", row(1).zone.label.text, "Undercity")
+is("away", ns.Where.State(L[1]), "away")
+say("Trade", "Say Place", "LF tailor", "guid-place"); is("kept when they don't say", row(1).zone.label.text, "Undercity")
+Game.who = { { fullName = "Say Place", area = "Durotar" } }
+row(1):Click(); Game.Event("WHO_LIST_UPDATE"); Game.Wait(1); is("looked up", row(1).zone.label.text, "Durotar")
+say("Trade", "Say Place", "LF tailor in org", "guid-place"); is("which is surer", row(1).zone.label.text, "Durotar")
+say("General", "Gen Say", "LF tailor in uc", "guid-gensay"); is("General is surer", row(1).zone.label.text, "Orgrimmar")
+Game.who = {}
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
+
+-- only from where you are: people known to be elsewhere are left out, with an option each for crafts and portals
+ns.db.awayCrafts, ns.db.awayPortals = false, false
+ns.List.Show(); ns.List.Refresh(true)
+local function names()
+  local t = {}
+  for i, r in ipairs(Game.rows) do t[i] = r.order.name:match("^%S+") end
+  return table.concat(t, " ")
+end
+local rings = Game.sounds
+W:Hide(); say("Trade", "Far Away", "LF tailor uc", "guid-far")
+is("elsewhere: not shown", #ns.Orders.Shown(), 0); is("no sound", Game.sounds, rings)
+is("doesn't open the window", W:IsShown(), false)
+ns.List.Show(); is("no row", names(), "")
+local text
+for _, f in ipairs(Game.frames) do
+  if type(f.text) == "string" and f.text:find("^No orders yet") then text = f.text end
+end
+is("says one is hidden", text and text:find("1 hidden: in another city", 1, true) ~= nil, true)
+say("Trade", "Un Known", "LF tailor", "guid-unk"); is("unknown: not shown", names(), ""); is("nor heard", Game.sounds, rings)
+SlashCmdList.PROFITEERSERVICES("awaycrafts"); is("shown when turned on", names(), "Un Far")
+Game.who = { { fullName = "Un Known", area = "Undercity" } }
+row(1):Click(); Game.Event("WHO_LIST_UPDATE"); Game.Wait(1)
+SlashCmdList.PROFITEERSERVICES("awaycrafts"); is("one you looked up stays", names(), "Un")
+is("in orange", ns.Where.State(row(1).order), "away"); Game.who = {}
+say("General", "Gen Eral", "LF tailor", "guid-geral"); is("General is where you are", names(), "Gen Un")
+is("with a sound", Game.sounds, rings + 1); ns.Orders.Dismiss(row(1).order)
+whisper("Whi Unk", "LF tailor", "guid-wunk"); is("a whisper from anywhere", names(), "Whi Un")
+say("Trade", "Whi Unk", "LF tailor", "guid-wunk"); is("still there once they post in Trade", names(), "Whi Un")
+whisper("Whi Unk", "LF tailor, im in uc", "guid-wunk"); is("not when they say they're elsewhere", names(), "Un")
+ns.Orders.Remove(ns.Orders.Find("whiunk"))
+rings = Game.sounds - 1
+say("Trade", "Near By", "LF tailor org", "guid-near"); is("here: shown", names(), "Near Un")
+say("Trade", "Far Away", "LF tailor org", "guid-far"); is("shown once they're here", names(), "Far Near Un")
+is("which is news", Game.sounds, rings + 3)
+say("Trade", "Far Away", "LF tailor uc", "guid-far"); is("and gone when they leave", names(), "Near Un")
+Game.zone = nil; Game.Wait(2); is("nothing goes on a loading screen", names():find("Near", 1, true) ~= nil, true)
+Game.zone = "Undercity"; Game.Wait(2); is("in Undercity: theirs instead", names(), "Far Un")
+Game.zone = "Orgrimmar"; Game.Wait(2); is("and back", names(), "Near Un")
+ns.Orders.Invite(row(1).order); Game.zone = "Undercity"; Game.Wait(2); is("one you invited stays", names(), "Far Near Un")
+Game.zone = "Orgrimmar"; Game.Wait(2)
+Game.mouseOver = true; Game.zone = "Undercity"; Game.Wait(3); is("nothing moves under the mouse", names(), "Near Un")
+Game.mouseOver = false; Game.zone = "Orgrimmar"; Game.Wait(2)
+Game.class, Game.spells = "MAGE", { [11417] = true, [11418] = true, [10140] = true }
+Game.Event("SPELLS_CHANGED"); Game.Wait(2)
+say("Trade", "Por Ter", "LF port from uc to org", "guid-porter"); is("a portal from elsewhere", names(), "Near Un")
+say("Trade", "Wat Er", "WTB water uc", "guid-water"); is("water too", names(), "Near Un")
+SlashCmdList.PROFITEERSERVICES("awayportals"); is("portals and water on", names(), "Wat Por Near Un")
+SlashCmdList.PROFITEERSERVICES("awaycrafts"); is("professions on too", names(), "Wat Por Far Near Un")
+SlashCmdList.PROFITEERSERVICES("awayportals"); is("only professions", names(), "Far Near Un")
+local ticks = {}
+ns.Options.Show()
+for _, f in ipairs(Game.frames) do
+  if f.template == "UICheckButtonTemplate" and f:IsVisible() then ticks[#ticks + 1] = f end
+end
+SlashCmdList.PROFITEERSERVICES("awaycrafts"); is("off again", names(), "Near Un"); is("ticks found", #ticks > 5, true)
+ns.Options.Hide()
+Game.class, Game.spells = "WARRIOR", {}; Game.Event("SPELLS_CHANGED"); Game.Wait(2)
+Game.guild = { { name = "Gil Die-Realm", zone = "Orgrimmar", online = true, guid = "guid-gil" } }
+Game.Event("GUILD_ROSTER_UPDATE"); Game.Wait(2)
+say("Trade", "Gil Die", "LF tailor", "guid-gil"); is("guild member here", names(), "Gil Near Un")
+Game.guild[1].zone = "Durotar"; Game.Event("GUILD_ROSTER_UPDATE"); Game.Wait(2); is("until they leave", names(), "Near Un")
+Game.guild = {}
+ns.db.awayCrafts, ns.db.awayPortals = true, true
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
+
 -- choosing the sound
 ns.Options.Show()
 local soundButton = ns.Options.soundButton
@@ -631,8 +713,8 @@ local function is(what, got, want)
     bad[#bad + 1] = ("new player: %s: expected %s, got %s"):format(what, tostring(want), tostring(got))
   end
 end
-local function trade(who, msg, guid)
-  Game.Event("CHAT_MSG_CHANNEL", msg, who, "", "2. Trade - City", "", "", 0, 2, "Trade", 0, 0, guid)
+local function general(who, msg, guid)
+  Game.Event("CHAT_MSG_CHANNEL", msg, who, "", "1. General - Orgrimmar", "", "", 0, 1, "General", 0, 0, guid)
 end
 local L, Tut = ns.Orders.list, ns.Tutorial
 Game.combat = true
@@ -646,7 +728,7 @@ local W, card = ProfiteerServicesFrame, Tut.card
 is("window open", W:IsShown(), true); is("one made-up request", #Game.rows, 1)
 is("for something you do", Game.rows[1].want.text, "Blacksmith wanted")
 is("no sound", Game.sounds, 0)
-trade("Bram Oak", "LF tailor", "guid-bram"); is("real ones wait", #L, 1)
+general("Bram Oak", "LF tailor", "guid-bram"); is("real ones wait", #L, 1)
 is("first step", card.count.text, "1 / 7"); is("no way back", card.back:IsEnabled(), false)
 local seen = { card.title.text }
 card.next:Click(); seen[2] = card.title.text; is("back works", card.back:IsEnabled(), true)
@@ -681,8 +763,8 @@ is("nobody invited, whispered or looked up", #Game.invited + #Game.told, 0); is(
 -- again by hand, closed halfway
 Game.bottom = 40
 SlashCmdList.PROFITEERSERVICES("tutorial"); is("again", Tut.On(), true); is("yours put aside", L[1].name, "Nell Harrow")
-trade("Old One", "LF tailor", "guid-old"); Game.Wait(400)
-trade("Ann Bee", "LF tailor", "guid-ann")
+general("Old One", "LF tailor", "guid-old"); Game.Wait(400)
+general("Ann Bee", "LF tailor", "guid-ann")
 W:Hide(); is("closing the window ends it", Tut.On(), false); is("and it stays closed for now", W:IsShown(), false)
 Game.Wait(1); is("only recent ones are listed", ns.Orders.Find("oldone"), nil)
 is("and Ann", ns.Orders.Find("annbee") ~= nil, true); is("which opens the window", W:IsShown(), true)

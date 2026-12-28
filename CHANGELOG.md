@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- When a message says which city the customer is in ("in org", "LF enchanter org"), their location is filled in.
+- Portal and water requests only show from your location by default. The settings can add other cities, or limit professions the same way.
+
 ## 1.0.0
 
 - First release.

@@ -3,7 +3,8 @@
 -- Chat doesn't say. General is per zone and a yell only carries a short way, so someone heard there was in
 -- your zone at that moment; that zone's name is kept, so the row turns orange if you then leave. Trade is shared
 -- between cities, so there it's unknown, unless they're in your guild or a friend (the game's lists have their
--- zone), until you click the row, which runs a /who (the game only allows that from a click).
+-- zone) or they say so ("in org"), until you click the row, which runs a /who (the game only allows that from a
+-- click).
 
 local _, ns = ...
 
@@ -89,7 +90,15 @@ function Where.FromChannel(channel, key, guid)
   return zone, when, from
 end
 
--- A list changed: rows with no zone yet, or one from a list, are looked up in it again.
+-- The city they say they're in, by the game's own name for it, so it's the same as what your zone is called.
+function Where.FromMessage(msg, result)
+  local cities = ns.CITIES[UnitFactionGroup("player")]
+  local city = cities and ns.Match.CityIn(msg, cities, result.kind == "portal")
+  local info = city and C_Map.GetMapInfo(city.map)
+  return info and Zone(info.name)
+end
+
+-- A list changed: rows with no zone yet, or a less certain one, are looked up in it again.
 local function UpdateFromLists()
   for _, o in ipairs(ns.Orders.list) do
     if not o.demo and (not o.zone or o.zoneFrom) then
@@ -97,7 +106,7 @@ local function UpdateFromLists()
       if zone then o.zone, o.zoneTime, o.zoneFrom = zone, when, from end
     end
   end
-  if ns.List then ns.List.UpdateRows() end
+  if ns.List then ns.List.Refresh() end
 end
 
 local lists = CreateFrame("Frame")
@@ -143,6 +152,16 @@ function Where.State(order)
   return "away", order.zone
 end
 
+-- Whether a request is left out of the list because they're somewhere else, or we don't know where. Not once you've
+-- invited them or looked them up yourself (it would vanish under your click). Someone who whispered you is only left
+-- out if we know they're elsewhere: they came to you, and a whisper never says from where.
+function Where.IsHidden(order)
+  if order.demo or order.status or order.lookedUp then return false end
+  if ns.db[order.result.prof == "mage" and "awayPortals" or "awayCrafts"] then return false end
+  if not order.zone then return not order.whispered end
+  return Where.MyZone() ~= nil and Where.State(order) == "away" -- there's no zone during a loading screen
+end
+
 ---------------------------------------------------------------------------
 -- /who
 ---------------------------------------------------------------------------
@@ -179,6 +198,7 @@ local function Finish(zone, failed)
   ev:UnregisterEvent("WHO_LIST_UPDATE")
   if zone then
     p.order.zone, p.order.zoneTime, p.order.whoFailed, p.order.zoneFrom = zone, GetTime(), nil, nil
+    p.order.lookedUp = true
     cache[p.key] = { zone = zone, time = GetTime() }
   else
     p.order.whoFailed = failed

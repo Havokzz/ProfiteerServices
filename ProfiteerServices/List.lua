@@ -17,6 +17,7 @@ local TITLE, ROW = UI.TITLE, 40
 
 local frame, box, empty, flash, post, pause, tips
 local waiting = false -- changes held back while the mouse is over the rows
+local zone            -- yours, when the rows were last refreshed
 
 local function Age(seconds)
   if seconds < 60 then return ("%ds"):format(math.max(0, seconds)) end
@@ -81,7 +82,8 @@ local function ZoneTooltip(button)
     GameTooltip:AddLine((state == "here" and "Same zone as you" or "A different zone from you")
       .. ", as of " .. Age(GetTime() - (o.zoneTime or o.time)) .. " ago", 1, 1, 1)
     if o.zoneFrom then
-      GameTooltip:AddLine("From your " .. (o.zoneFrom == "guild" and "guild" or "friends") .. " list", unpack(T.muted))
+      GameTooltip:AddLine(o.zoneFrom == "said" and "From their message"
+        or "From your " .. (o.zoneFrom == "guild" and "guild" or "friends") .. " list", unpack(T.muted))
     end
   end
   if o.whoFailed then GameTooltip:AddLine("Last check: " .. o.whoFailed, T.away[1], T.away[2], T.away[3], true) end
@@ -318,7 +320,7 @@ local function Place()
   end
 end
 
-local function EmptyText()
+local function EmptyText(hidden)
   if ns.Paused() then return "Paused until you log in again.\nTo start sooner, type /pserv resume" end
   local services, channels = ns.Book.Services(), {}
   for _, ch in ipairs(ns.CHANNELS) do
@@ -330,6 +332,9 @@ local function EmptyText()
   end
   if #channels == 0 then return "Every channel is turned off. Turn one on in the settings." end
   return "No orders yet.\nWatching " .. table.concat(channels, ", ") .. " for " .. table.concat(services, ", ") .. "."
+    .. (hidden > 0
+      and ("\n\n%d hidden: in another city, or location unknown.\nYou can show them in the settings.")
+      :format(hidden) or "")
 end
 
 local function Create()
@@ -443,7 +448,8 @@ end
 -- The top row, or nil while there's none on screen.
 function List.FirstRow()
   local first
-  box:ForEachFrame(function(row) if row.order == ns.Orders.list[1] then first = row end end)
+  local top = ns.Orders.Shown()[1]
+  box:ForEachFrame(function(row) if top and row.order == top then first = row end end)
   return first
 end
 
@@ -464,12 +470,11 @@ function List.Refresh(force)
     List.UpdateRows()
     return
   end
-  waiting = false
-  local items = {}
-  for i, o in ipairs(ns.Orders.list) do items[i] = o end
+  waiting, zone = false, ns.Where.MyZone()
+  local items, hidden = ns.Orders.Shown()
   box:SetDataProvider(CreateDataProvider(items), ScrollBoxConstants.RetainScrollPosition)
   empty:SetShown(#items == 0)
-  if #items == 0 then empty:SetText(EmptyText()) end
+  if #items == 0 then empty:SetText(EmptyText(hidden)) end
 end
 
 function List.Show()
@@ -521,7 +526,8 @@ function List.Tick()
   ns.Tutorial.Tick()
   if not frame or not frame:IsShown() then return end
   List.UpdatePost()
-  if waiting and not box:IsMouseOver() then List.Refresh() end
+  -- in another zone, other requests are the ones from where you are
+  if (waiting or ns.Where.MyZone() ~= zone) and not box:IsMouseOver() then List.Refresh() end
   List.UpdateTips()
 end
 

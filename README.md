@@ -6,7 +6,7 @@ Find customers for your professions without staring at chat. Profiteer Services 
 
 It works out of the box, with only a few settings. A short tutorial shows you around the first time you log in.
 
-![The list of requests: who wants what, where they are, an Invite button, and who has paid](https://raw.githubusercontent.com/Havokzz/ProfiteerServices/main/media/screenshots/orders-list.png)
+![The list of requests: who wants what, where they are, an Invite button, and who has paid](https://cdn.jsdelivr.net/gh/Havokzz/ProfiteerServices@v1.0.0/media/screenshots/orders-list.png)
 
 ## Only orders you can fill
 
@@ -22,8 +22,11 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 
 ## Where they are
 
+- Mages only see portal and water requests from where they are: General, Yell, whispers, and anyone who says they're in your city.
+- You can turn on other cities for those in the settings, or turn them off for your professions too.
 - **Green** means they're in your zone, **orange** means somewhere else.
-- **?** means it isn't known yet, which is usual for Trade and whispers. Click the request to look the player up with `/who`.
+- If their message says which city they're in, like "need fiery weapon in org", that's filled in for you.
+- **?** means it isn't known yet, which is usual for Trade (it's shared between cities) and whispers. Click the request to look the player up with `/who`.
 
 ## Invite and whisper
 
@@ -33,14 +36,14 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 
 ## Your advert
 
-![The settings: your advert with profession link buttons, where to post it, and which chat to watch](https://raw.githubusercontent.com/Havokzz/ProfiteerServices/main/media/screenshots/settings-menu.png)
+![The settings: your advert with profession link buttons, where to post it, and which chat to watch](https://cdn.jsdelivr.net/gh/Havokzz/ProfiteerServices@v1.0.0/media/screenshots/settings-menu.png)
 
 - One saved advert per character, posted in Trade, General or Yell with one click.
 - Buttons add your clickable profession links, so people can see what you make.
 
 ## Tips, and who has paid
 
-![The History panel: what you earned today by service, and who paid what](https://raw.githubusercontent.com/Havokzz/ProfiteerServices/main/media/screenshots/history-panel.png)
+![The History panel: what you earned today by service, and who paid what](https://cdn.jsdelivr.net/gh/Havokzz/ProfiteerServices@v1.0.0/media/screenshots/history-panel.png)
 
 - Gold a customer trades you is counted as a tip.
 - A customer's button says **Paid** or **Not paid**, and so does the tooltip when you point at them.

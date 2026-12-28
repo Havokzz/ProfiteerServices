@@ -23,6 +23,8 @@ local defaults = {
   trade = true,    -- watch Trade
   yell = true,     -- watch Yell
   whisper = true,  -- watch whispers
+  awayCrafts = true,   -- show profession requests from other or unknown places
+  awayPortals = false, -- the same for portals and water, which only help someone where you are
   generic = true,  -- show "Enchanter wanted" requests that name no item
   sound = true,
   soundKey = "whisper", -- which of ns.SOUNDS
@@ -178,6 +180,10 @@ function ns.HandleChat(channel, msg, sender, guid, time)
   if result then
     if result.kind == "generic" and not ns.db.generic then return end
     local zone, zoneTime, zoneFrom = ns.Where.FromChannel(channel, key, guid)
+    if not zone then
+      zone = ns.Where.FromMessage(msg, result)
+      zoneFrom = zone and "said"
+    end
     local _, alert = ns.Orders.Add({ key = key, sender = sender, guid = guid, channel = channel, msg = msg,
       time = time, reply = reply, result = result, zone = zone, zoneTime = zoneTime, zoneFrom = zoneFrom })
     if alert then Alert() end
@@ -371,10 +377,13 @@ local function Toggle(key)
   ns.db[key] = not ns.db[key]
   local labels = { general = "Watching General", trade = "Watching Trade", yell = "Watching Yell",
                    whisper = "Watching whispers",
+                   awayCrafts = "Showing profession requests from other or unknown cities",
+                   awayPortals = "Showing portal and water requests from other or unknown cities",
                    generic = "Showing requests that name no item", sound = "Sound on a new order",
                    city = "Closing the window when you leave a city" }
   ns.Print(labels[key] .. ": " .. (ns.db[key] and "|cff40c040on|r" or "|cffff4040off|r"))
   if key == "city" then ns.List.quiet = false end
+  ns.List.Refresh(true)
   ns.Options.Refresh()
 end
 
@@ -420,6 +429,8 @@ SlashCmdList.PROFITEERSERVICES = function(input)
   elseif cmd == "general" or cmd == "trade" or cmd == "yell" or cmd == "whisper" or cmd == "generic" or cmd == "sound"
     or cmd == "city" then
     Toggle(cmd)
+  elseif cmd == "awaycrafts" or cmd == "awayportals" then
+    Toggle(cmd == "awaycrafts" and "awayCrafts" or "awayPortals")
   elseif cmd == "debug" then
     ns.db.debug = not ns.db.debug
     ns.Print("debug " .. (ns.db.debug and "on" or "off"))
@@ -438,6 +449,7 @@ SlashCmdList.PROFITEERSERVICES = function(input)
       "  /pserv log [number|clear] - lines for your professions that were dropped, and why",
       "  /pserv blacklist [remove <name>] - players whose requests are never shown",
       "  /pserv general | trade | yell | whisper - watch that channel or not",
+      "  /pserv awaycrafts | awayportals - show those requests from other cities too, or not",
       "  /pserv generic - show requests that name no item (\"Enchanter wanted\") or not",
       "  /pserv sound - sound on a new order",
       "  /pserv city - close the window when you leave a city or not",

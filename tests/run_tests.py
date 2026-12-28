@@ -46,6 +46,7 @@ def main():
 
     classify = ns.Match.Classify
     passed = failed = 0
+    where = None
     reply = False  # "= reply": the lines are whispers just after your advert
     with open(os.path.join(HERE, "lines.txt"), encoding="utf-8") as f:
         for number, raw in enumerate(f, 1):
@@ -60,10 +61,21 @@ def main():
                 if who in ("reply", "no reply"):
                     reply = who == "reply"
                     continue
+                where = who.split()[1:] if who.startswith("where ") else None  # "= where horde portal"
+                if where:
+                    continue
                 book.setMage(who[5:] if who.startswith("mage ") else None)
                 continue
             expected, _, line = raw.partition(" | ")
             expected = expected.strip()
+            if where:
+                side = ns.CITIES[where[0].capitalize()]
+                city = ns.Match.CityIn(to_chat(line), side, "portal" in where)
+                got = city.name if city else "-"
+                passed, failed = passed + (got == expected), failed + (got != expected)
+                if got != expected:
+                    print(f"  FAIL line {number}: {line!r}\n       expected {expected!r}, got {got!r}")
+                continue
             result, reason, for_you = classify(to_chat(line), book, reply)
             got = result.label if result else "-"
             if result and result.learn:

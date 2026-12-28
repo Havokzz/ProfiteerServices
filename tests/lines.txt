@@ -290,3 +290,82 @@ Wants an invite | inv pls
 - | org pls
 - | port
 = no reply
+
+## Where they say they are
+= where horde
+Orgrimmar | need fiery weapon enchant in org
+Orgrimmar | LF a chanter in org
+Orgrimmar | LF tailor, im in org by the bank
+Orgrimmar | LF enchanter @org have mats
+Orgrimmar | LF enchanter @ Orgrimmar AH
+Orgrimmar | anyone in org that can do crusader? in org now
+Undercity | N> Tailoring 300 at UC just for a sec, will give tip PST
+Thunder Bluff | WTB [item:14046:Runecloth Bag] in thunder bluff, can pay
+Orgrimmar | LF BS in org, dont have mats
+Orgrimmar | in org, need a tailor, can go to uc
+- | need fiery weapon enchant
+- | LF enchanter, not in org
+- | LF enchanter, not currently in org
+- | LF tailor, will be in org soon
+- | LF tailor ill be in org
+- | can meet in org
+- | LF enchanter in org in 5
+- | LF enchanter, in org 5 mins
+- | LF enchanter in org or uc
+- | LF enchanter in org/uc
+- | LF enchanter in org, uc or tb
+- | LF enchanter can come to org
+Orgrimmar | LF enchanter org
+Orgrimmar | ORG LF enchanter crusader
+Orgrimmar | LF enchanter, org, have mats
+Orgrimmar | LF tailor org bank
+Orgrimmar | need to get crusader org
+Orgrimmar | looking to get fiery weapon in org
+Orgrimmar | anyone sell mage water org
+Undercity | LF enchanter uc, can go to org
+Undercity | LF enchanter uc can come org
+- | LF enchanter org/uc
+- | LF enchanter org or uc
+- | LF enchanter not org
+- | LF enchanter can travel org
+- | LF enchanter near org
+- | LF enchanter org gates
+- | LF enchanter org in 10 min
+- | LF enchanter, can meet org
+- | LF enchanter, are you in org?
+- | LF enchanter, u in org
+- | LF enchanter, omw org
+- | LF enchanter at org gates
+- | LF enchanter in front of org
+- | LF enchanter outside org
+- | LF enchanter in sw
+- | LF tailor from org
+- | LF enchanter interested in if you can do crusader
+- | LF [item:14046:Runecloth Bag in org]
+= where horde portal
+Thunder Bluff | LF mage in tb for port
+Orgrimmar | any mages can port me from org to uc?
+Orgrimmar | org to uc
+Orgrimmar | need port to uc, im in org
+- | LF port to org or tb in uc
+- | port to org
+- | org pls
+- | LF port org or uc
+Thunder Bluff | need a port in tb
+- | LF mage port org
+- | LF port to org
+- | LF portal uc to anywhere
+= where alliance
+Stormwind | LF enchanter in sw
+Ironforge | LF enchanter in IF
+Ironforge | LF tailor at ironforge bank
+- | LF enchanter, in if possible today
+- | need a darn enchanter
+- | LF BS ironforge breastplate, have mats
+- | LF BS ironforge chain
+Ironforge | LF BS ironforge
+Stormwind | LF enchanter sw
+Darnassus | LF enchanter in darn
+= where alliance portal
+Ironforge | port from if to darn
+= no mage

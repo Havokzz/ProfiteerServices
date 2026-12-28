@@ -1,7 +1,9 @@
 -- Profiteer Services: the orders being shown, one per customer, newest first.
 --
 -- An order: { key, sender, guid, name, channel, msg, result (from Match.Classify), time = last heard,
---             zone / zoneTime / zoneFrom = "guild" | "friends" | nil (Where.lua), status = nil | "invited" | "grouped",
+--             zone / zoneTime / zoneFrom = "guild" | "friends" | "said" | nil (Where.lua),
+--             status = nil | "invited" | "grouped",
+--             lookedUp = true once a /who has found them, whispered = true once they've whispered you,
 --             demo = true for /pserv demo,
 --             job = their entry in Tips.lua once they're a customer }
 -- The same table is kept when a customer posts again, so a row on screen always shows the current order.
@@ -89,6 +91,7 @@ function Orders.Add(info)
   -- a portal you still have to learn doesn't replace something you can do for them
   if o and info.result.learn and not o.result.learn then return o, false end
   local alert = not info.result.learn -- and it doesn't interrupt you
+  local wasHidden = o and ns.Where.IsHidden(o)
   if o then
     table.remove(Orders.list, IndexOf(o))
     local old = o.result
@@ -100,20 +103,32 @@ function Orders.Add(info)
     end
     -- and "inv" after "org pls" is still the portal
     if info.result.kind == "invite" and not old.learn then info.result = old end
-    alert = alert and old.label ~= info.result.label
+    alert = alert and (wasHidden or old.label ~= info.result.label)
   else
     o = { key = info.key, name = ns.DisplayName(info.sender) }
   end
   o.sender, o.guid, o.channel, o.msg, o.result = info.sender, info.guid, info.channel, info.msg, info.result
   o.time, o.demo, o.reply = now, info.demo, info.reply
+  o.whispered = o.whispered or info.channel == "whisper"
   local zoneTime = info.zoneTime or now
-  if info.zone and zoneTime >= (o.zoneTime or 0) then
+  -- what they say doesn't replace what's been looked up
+  local sure = o.zone and o.zoneFrom ~= "said" and info.zoneFrom == "said"
+  if info.zone and not sure and zoneTime >= (o.zoneTime or 0) then
     o.zone, o.zoneTime, o.zoneFrom, o.whoFailed = info.zone, zoneTime, info.zoneFrom, nil
   end
   table.insert(Orders.list, 1, o)
   while #Orders.list > MAX_ORDERS do table.remove(Orders.list) end
   Changed()
-  return o, alert
+  return o, alert and not ns.Where.IsHidden(o)
+end
+
+-- The ones to show, and how many are left out for not being where you are.
+function Orders.Shown()
+  local shown, hidden = {}, 0
+  for _, o in ipairs(Orders.list) do
+    if ns.Where.IsHidden(o) then hidden = hidden + 1 else shown[#shown + 1] = o end
+  end
+  return shown, hidden
 end
 
 -- Shows these made-up orders instead of yours, which come back with nil.
