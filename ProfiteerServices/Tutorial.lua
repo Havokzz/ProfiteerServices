@@ -255,7 +255,7 @@ end
 -- Every second. The first time, it waits until you've logged in on a character it's of use to, and aren't busy.
 function Tutorial.Tick()
   if step then return PlaceMark() end
-  if ns.db.tutorial or ns.demo or ns.Paused() then return end
+  if ns.db.tutorial or ns.demo then return end
   waited = waited + 1
   if waited >= DELAY and not InCombatLockdown() and not IsInInstance() and #ns.Book.Services() > 0 then
     Tutorial.Start()

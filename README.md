@@ -52,8 +52,7 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 
 ## Also
 
-- **Pause** stops tracking until you next log in.
-- The **-** button shrinks the window to a small title bar that counts your requests. New ones don't open it.
+- **Minimize** shrinks the window to a small icon that counts your requests. New ones don't open it or make a sound. You can turn the sound back on in the settings.
 - The window closes by itself when you leave a major city. You can turn that off.
 - Pick one of seven alert sounds, or none.
 - Blacklist players you don't want to see: right-click a request, or type their name in the settings. Remove them there too.
@@ -68,7 +67,6 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 - `/pserv` shows or hides the window.
 - `/pserv settings` opens the settings. They're also in the game's Options, under AddOns.
 - `/pserv history` opens your tips. Add a name to find one person.
-- `/pserv pause` and `/pserv resume` stop and start tracking.
 - `/pserv tutorial` shows the tutorial again.
 - `/pserv help` lists the rest.
 

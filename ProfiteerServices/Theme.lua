@@ -168,7 +168,7 @@ function UI.Window(parent, name, width, height, text)
   local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 1, 1)
   close:SetScript("OnClick", function() window:Hide() end)
-  window.close, window.title = close, title
+  window.close, window.title, window.band = close, title, band
   return window
 end
 
@@ -193,13 +193,19 @@ function UI.Beside(panel, window)
   end
 end
 
+-- A dark box with an edge, for a text box or a list.
+function UI.Inset(parent)
+  local inset = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  inset:SetBackdrop(BACKDROP)
+  inset:SetBackdropColor(unpack(T.inputBack))
+  inset:SetBackdropBorderColor(unpack(T.inputEdge))
+  return inset
+end
+
 -- A text box over several lines (Enter finishes, it doesn't start a new line). box.holder is what you place.
 function UI.EditBox(parent, width, height)
-  local holder = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  local holder = UI.Inset(parent)
   holder:SetSize(width, height)
-  holder:SetBackdrop(BACKDROP)
-  holder:SetBackdropColor(unpack(T.inputBack))
-  holder:SetBackdropBorderColor(unpack(T.inputEdge))
   holder:EnableMouse(true)
   local box = CreateFrame("EditBox", nil, holder)
   box:SetMultiLine(true)

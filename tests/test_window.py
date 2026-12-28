@@ -235,25 +235,34 @@ for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
 SlashCmdList.PROFITEERSERVICES(""); is("toggle hides", ProfiteerServicesFrame:IsShown(), false)
 SlashCmdList.PROFITEERSERVICES(""); is("toggle shows", ProfiteerServicesFrame:IsShown(), true)
 
--- minimized: a title bar with the number of requests, which new ones don't open
+-- minimized: the logo with the number of requests, which new ones don't open, and quiet
 do
   local W = ProfiteerServicesFrame
   local had = #ns.Orders.Shown()
   ns.Options.Show(); W.minimize:Click()
-  is("small", W.width, 200); is("title bar high", W.height, 28); is("contents gone", W.body:IsShown(), false)
+  is("small", W.width, 40); is("square", W.height, 40); is("contents gone", W.body:IsShown(), false)
+  is("title gone", W.title:IsShown(), false); is("close button gone", W.close:IsShown(), false)
   is("still there", W:IsShown(), true); is("settings closed too", ns.Options.blacklistAdd:IsVisible(), false)
   is("kept by its corner", ns.db.point[1], "TOPRIGHT")
   local heard = Game.sounds
   say("General", "Mini Mal", "LF tailor", "guid-mini")
-  is("stays small", W.width, 200); is("still heard", Game.sounds, heard + 1)
-  is("counts them", W.title.text, ("Profiteer Services (%d)"):format(had + 1))
-  W:Hide(); say("General", "Mini Two", "LF tailor", "guid-mini2")
-  is("comes back small", W:IsShown() and W.width, 200)
-  W.minimize:Click(); is("full again", W.width, 440); is("contents back", W.body:IsShown(), true)
-  is("with the new ones", row(1).order.name, "Mini Two"); is("plain title", W.title.text, "Profiteer Services")
+  is("stays small", W.width, 40); is("quiet", Game.sounds, heard); is("counts them", W.badge.count.text, had + 1); is("in the circle", W.badge:IsShown(), true)
+  W.icon:Fire("OnEnter"); is("lists them on hover", Game.tip:find("Mini Mal  Tailor wanted", 1, true) ~= nil, true)
+  W.icon:Click("RightButton"); is("right click closes", W:IsShown(), false)
+  ns.db.quietSmall = false; say("General", "Mini Two", "LF tailor", "guid-mini2")
+  is("comes back small", W:IsShown() and W.width, 40); is("heard if you want", Game.sounds, heard + 1)
+  ns.db.quietSmall = true
+  W.icon:Click("LeftButton"); is("full again", W.width, 440); is("contents back", W.body:IsShown(), true)
+  is("title back", W.title:IsShown(), true); is("icon gone", W.icon:IsShown(), false); is("circle too", W.badge:IsShown(), false)
+  is("with the new ones", row(1).order.name, "Mini Two")
+  say("General", "Mini Mal", "LF tailor [x] " .. BAG, "guid-mini"); is("heard at full size", Game.sounds, heard + 2)
   W.minimize:Click(); SlashCmdList.PROFITEERSERVICES(""); is("/pserv opens it fully", W:IsShown() and W.width, 440)
   W.minimize:Click(); ns.History.Toggle(); is("so does the history", W.width, 440); ns.History.Hide()
   ns.Orders.Remove(ns.Orders.Find("minimal")); ns.Orders.Remove(ns.Orders.Find("minitwo")); ns.List.Refresh(true)
+  local kept = ns.Orders.Shown
+  ns.Orders.Shown = function() return {}, 0 end
+  W.minimize:Click(); is("no circle with nothing to count", W.badge:IsShown(), false); is("dimmed", W.icon:IsShown(), true)
+  ns.Orders.Shown = kept; W.icon:Click("LeftButton")
 end
 for _, c in ipairs({ "status", "log", "help", "reset", "test LF tailor", "yell" }) do SlashCmdList.PROFITEERSERVICES(c) end
 
@@ -353,7 +362,7 @@ name:SetText("  bram   oak "); add:Click()
 is("added by name", ns.db.blacklist.bramoak, "Bram Oak"); is("in the list", Game.names[1] and Game.names[1].name.text, "Bram Oak")
 is("box emptied", name:GetText(), "")
 say("Trade", "Bram Oak", "LF tailor", "guid-bram"); is("never shown", ns.Orders.Find("bramoak"), nil)
-name:SetText("Bram-Oak"); name:Fire("OnEnterPressed"); is("not twice", #Game.names, 1)
+name:SetText("Bram-Oak"); add:Click(); is("not twice", #Game.names, 1)
 name:SetText("Bram"); add:Click(); is("a first name alone isn't added", #Game.names, 1); is("and stays to finish", name:GetText(), "Bram")
 is("says why", Game.chat[#Game.chat]:find("full name", 1, true) ~= nil, true)
 name:SetText("élan oak"); add:Click(); is("accents left alone", ns.db.blacklist["élanoak"], "élan Oak")
@@ -364,6 +373,17 @@ say("Trade", "Bram Oak", "LF tailor", "guid-bram"); is("shown again after", ns.O
 SlashCmdList.PROFITEERSERVICES("blacklist add bram oak"); is("command", ns.db.blacklist.bramoak, "Bram Oak")
 is("their request goes", ns.Orders.Find("bramoak"), nil); is("settings follow", #Game.names, 1)
 SlashCmdList.PROFITEERSERVICES("blacklist remove BRAM OAK"); is("command removes", next(ns.db.blacklist), nil)
+is("no count while empty", ns.Options.blacklistHead.text, "Blacklist")
+for i = 1, 40 do ns.db.blacklist["long" .. i] = ("Long %02d"):format(i) end
+ns.Options.Refresh(); is("a long list", #Game.names, 40); is("in order", Game.names[40].name.text, "Long 40")
+is("with a count", ns.Options.blacklistHead.text, "Blacklist (40)")
+Game.names[40].remove:Click(); is("the last one can go", #Game.names, 39); is("only them", ns.db.blacklist.long39, "Long 39")
+name:SetText("ng 2"); is("search", #Game.names, 10); is("counted", ns.Options.blacklistHead.text, "Blacklist (10 of 39)")
+Game.names[1].remove:Click(); is("removed while searching", ns.db.blacklist.long20, nil); is("still searching", #Game.names, 9)
+name:SetText("No Body"); is("no match", #Game.names, 0); name:Fire("OnEnterPressed"); is("Enter doesn't add", ns.db.blacklist.nobody, nil)
+add:Click(); is("Add does", ns.db.blacklist.nobody, "No Body"); is("then everyone again", #Game.names, 39)
+name:SetText("Long"); ns.Options.Hide(); ns.Options.Show(); is("a new visit starts with everyone", #Game.names, 39)
+wipe(ns.db.blacklist); ns.Options.Refresh()
 W.settings:Click()
 
 -- a station needs the skill: Tailoring is 300 at first, then 210
@@ -602,7 +622,6 @@ is("as a portal", last().service, "portal"); is("one entry", #ns.Tips.List(), 2)
 join()
 SlashCmdList.PROFITEERSERVICES("whisper"); whisper("Off Now", "org", "guid-off"); is("turned off", #L, 0)
 SlashCmdList.PROFITEERSERVICES("whisper")
-ns.SetPaused(true); whisper("Off Now", "org", "guid-off"); is("paused", #L, 0); ns.SetPaused(false)
 Game.Wait(16 * 60); whisper("Late One", "org", "guid-late"); is("the advert is old", #L, 0)
 W.post:Click(); whisper("Late One", "org", "guid-late"); is("posting makes it fresh", #L, 1)
 wipe(ns.Tips.List()); ns.Orders.Remove(L[1])
@@ -709,26 +728,9 @@ do
 end
 ns.Options.Toggle()
 
--- pausing: nothing tracked, through a /reload, until a login or /pserv resume
 Game.level, Game.class, Game.spells = 60, "WARRIOR", {}
 for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
 ns.List.Show()
-is("pause button", W.pause.enabled, true)
-W.pause:Click()
-is("says it's paused", W.pause:IsEnabled(), false)
-say("Trade", "Pau Sed", "LF tailor", "guid-pau"); is("nothing tracked", #L, 0)
-local logged = #ns.db.log
-say("Trade", "Pau Sed", "WTS tailoring", "guid-pau"); is("nor logged", #ns.db.log, logged)
-W:Hide(); say("Yell", "Pau Sed", "LF tailor", "guid-pau"); Game.Wait(5); is("window stays closed", W:IsShown(), false)
-Game.Event("PLAYER_ENTERING_WORLD", false, true); is("still paused after /reload", ns.Paused(), true)
-Game.Event("PLAYER_ENTERING_WORLD", false, false); is("and after a loading screen", ns.Paused(), true)
-SlashCmdList.PROFITEERSERVICES(""); is("still opens by hand", W:IsShown(), true); is("but stays paused", ns.Paused(), true)
-W:Hide(); SlashCmdList.PROFITEERSERVICES("resume")
-say("Trade", "Pau Sed", "LF tailor", "guid-pau"); is("tracking after resume", #L, 1); is("window opens again", W:IsShown(), true)
-is("button back", W.pause:IsEnabled(), true)
-SlashCmdList.PROFITEERSERVICES("pause"); is("pause command", ns.Paused(), true)
-Game.Event("PLAYER_ENTERING_WORLD", true, false); is("a login ends it", ns.Paused(), false)
-ns.Orders.Dismiss(L[1])
 
 -- leaving a major city closes the window
 is("on by default", ns.db.city, true)

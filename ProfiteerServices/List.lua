@@ -13,11 +13,11 @@ ns.List = List
 local UI, T = ns.UI, ns.Theme
 
 local WIDTH, HEIGHT = 440, 274
-local SMALL = 200 -- its width when minimized
-local NAME = "Profiteer Services"
+local SMALL, BADGE = 40, 22 -- its size when minimized, and the circle with the number
 local TITLE, ROW = UI.TITLE, 40
 
-local frame, bar, body, minimize, box, empty, flash, post, pause, tips
+local frame, bar, body, box, empty, flash, post, tips
+local icon, logo, badge -- the window when minimized
 local watch           -- shown while changes are held back, until the mouse leaves the rows
 local zone            -- yours, when the rows were last refreshed
 
@@ -105,13 +105,6 @@ local function PostTooltip(button)
   GameTooltip:SetText("Post your advert in " .. ns.CHANNEL_LABEL[ns.Advert.Channel()], 1, 1, 1)
   GameTooltip:AddLine(text ~= "" and text or "Nothing written yet.", 1, 0.82, 0, true)
   GameTooltip:AddLine("Right-click to change the channel or edit it", unpack(T.muted))
-  GameTooltip:Show()
-end
-
-local function PauseTooltip(button)
-  GameTooltip:SetOwner(button, "ANCHOR_BOTTOMLEFT")
-  GameTooltip:SetText(ns.Paused() and "Paused" or "Stop tracking requests", 1, 1, 1)
-  GameTooltip:AddLine("Until you log in again, or type /pserv resume.", nil, nil, nil, true)
   GameTooltip:Show()
 end
 
@@ -369,7 +362,7 @@ end
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
--- Kept by its top right corner, so the minimize button stays where it is when the size changes.
+-- Kept by its top right corner, so it opens where the icon is when it's minimized.
 local function SavePosition()
   local right, top = frame:GetRight(), frame:GetTop()
   if not right then return end
@@ -389,7 +382,6 @@ local function Place()
 end
 
 local function EmptyText(hidden)
-  if ns.Paused() then return "Paused until you log in again.\nTo start sooner, type /pserv resume" end
   local services, channels = ns.Book.Services(), {}
   for _, ch in ipairs(ns.CHANNELS) do
     if ns.db[ch] then channels[#channels + 1] = ns.CHANNEL_LABEL[ch] end
@@ -413,14 +405,17 @@ local function MouseOverRow()
   return over
 end
 
--- Minimized, only the title bar is left, with how many requests there are. New ones don't open it.
+-- Minimized, it's only the logo with how many requests there are. New ones don't open it.
 local function SetMinimized(small)
   ns.db.minimized = small
   if small and frame:GetPoint(1) ~= "TOPRIGHT" then SavePosition() end
-  frame:SetSize(small and SMALL or WIDTH, small and TITLE or HEIGHT)
-  bar:SetPoint("TOPRIGHT", small and -50 or -306, -1) -- the buttons are to the right of it
-  body:SetShown(not small)
-  minimize:SetText(small and "+" or "-")
+  frame:SetSize(small and SMALL or WIDTH, small and SMALL or HEIGHT)
+  frame:SetBackdropBorderColor(unpack(T.edge))
+  for _, part in ipairs({ frame.band, frame.title, frame.close, bar, body }) do part:SetShown(not small) end
+  for _, part in ipairs({ icon, logo }) do part:SetShown(small) end
+  if not small then badge:Hide() end -- otherwise List.Refresh knows whether there's anything to count
+  local out = small and BADGE / 2 or 0
+  frame:SetClampRectInsets(-out, 0, 0, -out) -- the circle stays on the screen too
   if small then
     ns.Options.Hide()
     ns.History.Hide()
@@ -428,8 +423,66 @@ local function SetMinimized(small)
   List.Refresh(true)
 end
 
+local function IconTooltip(button)
+  GameTooltip:SetOwner(button, "ANCHOR_BOTTOMLEFT")
+  GameTooltip:SetText("Profiteer Services", unpack(T.title))
+  local items = ns.Orders.Shown()
+  for i = 1, math.min(#items, 5) do
+    local o = items[i]
+    GameTooltip:AddLine((o.color and ("|c" .. o.color .. o.name .. "|r") or o.name) .. "  " .. o.result.label, 1, 1, 1)
+  end
+  if #items == 0 then GameTooltip:AddLine("No requests", 1, 1, 1) end
+  if #items > 5 then GameTooltip:AddLine(("and %d more"):format(#items - 5), unpack(T.muted)) end
+  GameTooltip:AddLine("Click to open, drag to move, right-click to close", unpack(T.muted))
+  GameTooltip:Show()
+end
+
+-- The logo is the window's own, so the flash goes over it; the button only takes the mouse.
+local function CreateIcon()
+  logo = frame:CreateTexture(nil, "ARTWORK")
+  logo:SetPoint("TOPLEFT", 2, -2)
+  logo:SetPoint("BOTTOMRIGHT", -2, 2)
+  logo:SetTexture("Interface\\AddOns\\ProfiteerServices\\Media\\logo")
+  icon = CreateFrame("Button", nil, frame)
+  icon:SetAllPoints()
+  icon:SetHitRectInsets(-BADGE / 2, 0, 0, -BADGE / 2)
+  icon:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  icon:SetScript("OnClick", function(_, mouse)
+    GameTooltip:Hide()
+    if mouse == "RightButton" then frame:Hide() else SetMinimized(false) end
+  end)
+  icon:RegisterForDrag("LeftButton")
+  icon:SetScript("OnDragStart", function() GameTooltip:Hide(); frame:StartMoving() end)
+  icon:SetScript("OnDragStop", function() frame:StopMovingOrSizing(); SavePosition() end)
+  icon:SetScript("OnEnter", function(self)
+    frame:SetBackdropBorderColor(unpack(T.accent))
+    IconTooltip(self)
+  end)
+  icon:SetScript("OnLeave", function()
+    frame:SetBackdropBorderColor(unpack(T.edge))
+    GameTooltip:Hide()
+  end)
+
+  -- a circle around the bottom left corner
+  badge = CreateFrame("Frame", nil, frame)
+  badge:SetSize(BADGE, BADGE)
+  badge:SetPoint("CENTER", frame, "BOTTOMLEFT")
+  local function Circle(layer, inset, color)
+    local circle = badge:CreateTexture(nil, layer)
+    circle:SetPoint("TOPLEFT", inset, -inset)
+    circle:SetPoint("BOTTOMRIGHT", -inset, inset)
+    circle:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall", "CLAMP", "CLAMP", "TRILINEAR")
+    circle:SetVertexColor(unpack(color))
+  end
+  Circle("BORDER", 0, T.accent)
+  Circle("ARTWORK", 1.5, T.cardBack)
+  badge.count = UI.Text(badge, "NumberFontNormalSmall")
+  badge.count:SetPoint("CENTER")
+  frame.icon, frame.badge = icon, badge
+end
+
 local function Create()
-  frame = UI.Window(UIParent, "ProfiteerServicesFrame", WIDTH, HEIGHT, NAME)
+  frame = UI.Window(UIParent, "ProfiteerServicesFrame", WIDTH, HEIGHT, "Profiteer Services")
   frame:SetFrameStrata("MEDIUM")
   frame:SetToplevel(true)
   frame:SetClampedToScreen(true)
@@ -438,20 +491,14 @@ local function Create()
 
   bar = CreateFrame("Frame", nil, frame)
   bar:SetPoint("TOPLEFT", 1, -1)
+  bar:SetPoint("TOPRIGHT", -218, -1) -- the buttons are to the right of it
   bar:SetHeight(TITLE - 2)
   bar:EnableMouse(true)
   bar:RegisterForDrag("LeftButton")
   bar:SetScript("OnDragStart", function() frame:StartMoving() end)
   bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing(); SavePosition() end)
 
-  minimize = UI.Button(frame, 20, 20)
-  minimize:SetPoint("RIGHT", frame.close, "LEFT", -2, 0)
-  minimize:SetScript("OnClick", function() GameTooltip:Hide(); SetMinimized(not ns.db.minimized) end)
-  minimize:HookScript("OnEnter", function(self)
-    SimpleTooltip(self, ns.db.minimized and "Open" or "Minimize")
-  end)
-  minimize:HookScript("OnLeave", GameTooltip_Hide)
-  frame.minimize = minimize
+  CreateIcon()
 
   -- everything but the title bar: always full size, as the scroll box needs that
   body = CreateFrame("Frame", nil, frame)
@@ -460,7 +507,7 @@ local function Create()
   frame.body = body
 
   local settings = UI.Button(body, 66, 20)
-  settings:SetPoint("RIGHT", minimize, "LEFT", -4, 0)
+  settings:SetPoint("RIGHT", frame.close, "LEFT", -2, 0)
   settings:SetText("Settings")
   settings:SetScript("OnClick", function() ns.Options.Toggle() end)
   frame.settings = settings
@@ -475,14 +522,6 @@ local function Create()
   post:HookScript("OnEnter", PostTooltip)
   post:HookScript("OnLeave", GameTooltip_Hide)
   frame.post = post
-
-  pause = UI.Button(body, 60, 20)
-  pause:SetPoint("RIGHT", post, "LEFT", -6, 0)
-  pause:SetMotionScriptsWhileDisabled(true)
-  pause:SetScript("OnClick", function() ns.SetPaused(true) end)
-  pause:HookScript("OnEnter", PauseTooltip)
-  pause:HookScript("OnLeave", GameTooltip_Hide)
-  frame.pause = pause
 
   -- the scroll box needs its size before it's set up, or its rows are never drawn
   box = CreateFrame("Frame", nil, body, "WowScrollBoxList")
@@ -508,6 +547,11 @@ local function Create()
   history:SetText("History")
   history:SetScript("OnClick", function() ns.History.Toggle() end)
   frame.history = history
+  local minimize = UI.Button(body, 66, 20)
+  minimize:SetPoint("RIGHT", history, "LEFT", -6, 0)
+  minimize:SetText("Minimize")
+  minimize:SetScript("OnClick", function() SetMinimized(true) end)
+  frame.minimize = minimize
 
   empty = UI.Text(body, "GameFontHighlight", "muted")
   empty:SetPoint("CENTER", box)
@@ -528,7 +572,6 @@ local function Create()
 
   frame:SetScript("OnShow", function()
     List.UpdatePost()
-    List.UpdatePause()
     List.Refresh(true)
     List.UpdateTips()
   end)
@@ -542,12 +585,6 @@ function List.UpdatePost()
   local wait = ns.Advert.Wait()
   post:SetText(wait and ("Posted (%ds)"):format(wait) or "Post in " .. ns.CHANNEL_LABEL[ns.Advert.Channel()])
   post:SetEnabled(not wait)
-end
-
-function List.UpdatePause()
-  if not frame then return end
-  pause:SetText(ns.Paused() and "Paused" or "Pause")
-  pause:SetEnabled(not ns.Paused())
 end
 
 -- Redraws the rows in place: ages, locations, buttons.
@@ -577,9 +614,12 @@ local provider
 function List.Refresh(force)
   if not frame or not frame:IsShown() then return end
   local items, hidden = ns.Orders.Shown()
-  local small = ns.db.minimized
-  frame.title:SetText(small and #items > 0 and ("%s (%d)"):format(NAME, #items) or NAME)
-  if small then return end
+  if ns.db.minimized then
+    badge:SetShown(#items > 0)
+    badge.count:SetText(#items)
+    logo:SetAlpha(#items > 0 and 1 or 0.5)
+    return
+  end
   if not force and MouseOverRow() then
     local listed = {}
     provider:ForEach(function(order) listed[order] = true end)

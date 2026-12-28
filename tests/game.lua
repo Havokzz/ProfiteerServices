@@ -8,7 +8,8 @@ for w in ([[SetSize SetPoint SetAllPoints ClearAllPoints SetHeight SetFrameStrat
   SetMovable EnableMouse SetBackdrop SetBackdropColor SetBackdropBorderColor RegisterForDrag StartMoving
   StopMovingOrSizing SetTexCoord SetColorTexture SetGradient SetJustifyH SetWordWrap SetTextColor SetAlpha
   SetFromAlpha SetToAlpha SetDuration Play Stop SetHideIfUnscrollable SetElementExtent RegisterForClicks
-  SetJustifyV SetMaxLetters SetMultiLine SetAutoFocus SetFontObject SetMotionScriptsWhileDisabled]]):gmatch("%S+") do
+  SetJustifyV SetMaxLetters SetMultiLine SetAutoFocus SetFontObject SetMotionScriptsWhileDisabled
+  SetHitRectInsets SetClampRectInsets SetVertexColor]]):gmatch("%S+") do
   NOOP[w] = function() end
 end
 NOOP.SetAlpha, NOOP.SetHeight, NOOP.SetSize = nil, function() end, nil

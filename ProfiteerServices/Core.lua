@@ -29,7 +29,8 @@ local defaults = {
   sound = true,
   soundKey = "whisper", -- which of ns.SOUNDS
   city = true,     -- close the window when you leave a major city
-  minimized = false, -- the window is only its title bar
+  minimized = false, -- the window is only an icon
+  quietSmall = true, -- no sound while it is
   log = {},        -- near misses, newest last
   tutorial = false, -- whether it has been shown
   blacklist = {},  -- [name key] = name, players whose requests are never shown
@@ -142,29 +143,12 @@ end
 local function Alert()
   if ns.List.quiet then return end -- you've left the city
   ns.List.Alert()
-  if ns.db.sound then ns.PlayAlert() end
-end
-
--- Paused: nothing is tracked, so the window doesn't open by itself. It lasts through a /reload (it's saved) and
--- ends when this character logs in again, or with /pserv resume.
-function ns.Paused()
-  return ns.charDB and ns.charDB.paused or false
-end
-
-function ns.SetPaused(paused)
-  if paused == ns.Paused() then
-    ns.Print(paused and "already paused. To start again: /pserv resume" or "already tracking.")
-    return
-  end
-  ns.charDB.paused = paused or nil
-  ns.Print(paused and "paused until you log in again. To start sooner: /pserv resume" or "tracking requests again.")
-  ns.List.UpdatePause()
-  ns.List.Refresh(true)
+  if ns.db.sound and not (ns.db.minimized and ns.db.quietSmall) then ns.PlayAlert() end
 end
 
 -- time: when it was heard, if that was earlier
 function ns.HandleChat(channel, msg, sender, guid, time)
-  if ns.Paused() or ns.demo then return end
+  if ns.demo then return end
   if IsSecret(msg) or IsSecret(sender) then return end -- Forever hides chat text inside instances
   if type(msg) ~= "string" or type(sender) ~= "string" or sender == "" then return end
   if IsSecret(guid) then guid = nil end
@@ -310,7 +294,6 @@ local function Status()
     ns.Print("no crafting professions on this character, so there's nothing to watch for.")
     return
   end
-  if ns.Paused() then ns.Print("|cffff9933paused|r. To start again: /pserv resume") end
   local watching = {}
   for _, ch in ipairs(ns.CHANNELS) do
     if ns.db[ch] then watching[#watching + 1] = CHANNEL_LABEL[ch] end
@@ -404,10 +387,6 @@ SlashCmdList.PROFITEERSERVICES = function(input)
     if rest == "" then ns.History.Toggle() else ns.History.Show(rest) end
   elseif cmd == "status" then
     Status()
-  elseif cmd == "pause" then
-    ns.SetPaused(true)
-  elseif cmd == "resume" then
-    ns.SetPaused(false)
   elseif cmd == "demo" then
     ns.ToggleDemo()
   elseif cmd == "tutorial" then
@@ -444,7 +423,6 @@ SlashCmdList.PROFITEERSERVICES = function(input)
       "  /pserv - show or hide the orders window",
       "  /pserv settings - your advert, what to watch and the blacklist",
       "  /pserv history [name] - your tips, and who has paid",
-      "  /pserv pause | resume - stop tracking until your next login, or start again now",
       "  /pserv status - your professions and what's being watched",
       "  /pserv tutorial - what everything in the window does",
       "  /pserv demo - made-up requests and customers, for a look around; again to end it",
@@ -467,7 +445,6 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 ev:SetScript("OnEvent", function(_, event, ...)
   if event == "CHAT_MSG_CHANNEL" then
@@ -487,14 +464,8 @@ ev:SetScript("OnEvent", function(_, event, ...)
     ProfiteerServicesCharDB = ProfiteerServicesCharDB or {}
     ns.db = ProfiteerServicesDB
     ns.charDB = ProfiteerServicesCharDB
+    ns.charDB.paused = nil -- up to 1.1.0 there was a pause
     TidyLog()
-  elseif event == "PLAYER_ENTERING_WORLD" then
-    -- a real login ends a pause; a /reload or a loading screen doesn't
-    local initialLogin = ...
-    if initialLogin and ns.charDB then
-      ns.charDB.paused = nil
-      ns.List.UpdatePause()
-    end
   elseif event == "PLAYER_LOGIN" then
     pcall(ev.RegisterEvent, ev, "CHAT_MSG_CHANNEL")
     pcall(ev.RegisterEvent, ev, "CHAT_MSG_YELL")

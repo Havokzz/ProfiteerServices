@@ -2,10 +2,10 @@
 
 ## 1.2.0
 
-- You can add players to the blacklist by name, in the settings or with `/pserv blacklist add <full name>`.
+- You can add players to the blacklist by name and search it, in the settings. Or use `/pserv blacklist add <full name>`.
 - Mages: click the icon of a portal request to cast it.
 - Small typos in requests still count ("enchnter", "protal", "ogr").
-- The - button shrinks the window to a small title bar that counts your requests.
+- Minimize shrinks the window to a small icon that counts your requests, without sound (a setting). It replaces Pause.
 - Fixed: new requests didn't show while your mouse was over the list.
 - Fixed: "port UC to Org" now shows they're in Undercity.
 

@@ -7,11 +7,11 @@ local Options = {}
 ns.Options = Options
 local UI, T = ns.UI, ns.Theme
 
-local WIDTH, HEIGHT = 300, 476
+local WIDTH, HEIGHT = 300, 500
 local PAD = 12
 
 local page, panel, canvas
-local advert, counter, soundButton, blackBox, blackEmpty
+local advert, counter, soundButton, blackName, blackHead, blackBox, blackEmpty
 local channelButtons, linkButtons, checks = {}, {}, {}
 
 ---------------------------------------------------------------------------
@@ -174,71 +174,97 @@ local function CreateChecks(top)
     GameTooltip:Show()
   end)
   soundButton:HookScript("OnLeave", GameTooltip_Hide)
-  Check("city", "Close the window when I leave a city", PAD - 4, top - 112,
+  Check("quietSmall", "Mute while minimized", PAD - 4, top - 112)
+  Check("city", "Close the window when I leave a city", PAD - 4, top - 136,
     "It stays closed, without sounds, until you're back in a major city or open it yourself.")
 end
 
 ---------------------------------------------------------------------------
 -- Blacklist
 ---------------------------------------------------------------------------
+-- Everyone on it, or the ones that match what's typed in the name box.
 local function RefreshBlacklist()
-  local items = {}
+  local items, all, typed = {}, 0, ns.NameKey(blackName:GetText())
   for key, name in pairs(ns.demo and { ["demo:"] = "Gil Dedd" } or ns.db.blacklist) do
-    items[#items + 1] = { key = key, name = name }
+    all = all + 1
+    if ns.NameKey(name):find(typed, 1, true) then items[#items + 1] = { key = key, name = name } end
   end
   table.sort(items, function(a, b) return a.name < b.name end)
   blackBox:SetDataProvider(CreateDataProvider(items), ScrollBoxConstants.RetainScrollPosition)
   blackEmpty:SetShown(#items == 0)
+  blackEmpty:SetText(all > 0 and "Not on the list." or "Nobody. You can also right-click a request.")
+  blackHead:SetText(all == 0 and "Blacklist" or #items == all and ("Blacklist (%d)"):format(all)
+    or ("Blacklist (%d of %d)"):format(#items, all))
+end
+
+local function CreateBlackRow(row)
+  row.made = true
+  row.stripe = row:CreateTexture(nil, "BACKGROUND")
+  row.stripe:SetAllPoints()
+  row.stripe:SetColorTexture(unpack(T.rowAlt))
+  local hover = row:CreateTexture(nil, "BORDER")
+  hover:SetAllPoints()
+  hover:SetColorTexture(unpack(T.rowHover))
+  hover:Hide()
+  row:SetScript("OnEnter", function() hover:Show() end)
+  row:SetScript("OnLeave", function() hover:Hide() end)
+
+  row.remove = UI.TextButton(row, "GameFontHighlightSmall")
+  row.remove:Fit("Remove", 60)
+  row.remove.label:SetTextColor(unpack(T.muted))
+  row.remove:SetPoint("RIGHT", -6, 0)
+  row.remove:HookScript("OnEnter", function(self) hover:Show(); self.label:SetTextColor(unpack(T.away)) end)
+  row.remove:HookScript("OnLeave", function(self) hover:Hide(); self.label:SetTextColor(unpack(T.muted)) end)
+  row.remove:SetScript("OnClick", function()
+    ns.db.blacklist[row.item.key] = nil
+    RefreshBlacklist()
+  end)
+  row.name = UI.Text(row)
+  row.name:SetPoint("LEFT", 6, 0)
+  row.name:SetPoint("RIGHT", row.remove, "LEFT", -6, 0)
 end
 
 local function CreateBlacklist(top)
-  local head = UI.Text(page, "GameFontNormal", "title")
-  head:SetPoint("TOPLEFT", PAD, top)
-  head:SetText("Blacklist")
+  blackHead = UI.Text(page, "GameFontNormal", "title")
+  blackHead:SetPoint("TOPLEFT", PAD, top)
+  Options.blacklistHead = blackHead
 
   local name = UI.EditBox(page, WIDTH - PAD * 2 - 66, 22)
+  blackName = name
   name.holder:SetPoint("TOPLEFT", PAD, top - 18)
   name:SetMaxLetters(40)
   local hint = UI.Text(name.holder, nil, "muted")
   hint:SetPoint("LEFT", 7, 0)
-  hint:SetText("Full name, such as Bram Oak")
-  name:SetScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
-  local function Add()
-    if name:GetText():find("%S") and ns.Orders.BlacklistName(name:GetText()) then name:SetText("") end
-  end
-  name:SetScript("OnEnterPressed", function(self) Add(); self:ClearFocus() end)
+  hint:SetText("Search, or add a full name")
+  name:SetScript("OnTextChanged", function(self)
+    hint:SetShown(self:GetText() == "")
+    if blackEmpty then RefreshBlacklist() end -- not before the list is there
+  end)
   local add = UI.Button(page, 60, 22)
   add:SetPoint("LEFT", name.holder, "RIGHT", 6, 0)
   add:SetText("Add")
-  add:SetScript("OnClick", Add)
+  -- only this adds, not Enter: someone searching would blacklist whoever they didn't find
+  add:SetScript("OnClick", function()
+    if name:GetText():find("%S") and ns.Orders.BlacklistName(name:GetText()) then name:SetText("") end
+  end)
   Options.blacklistName, Options.blacklistAdd = name, add
 
+  local inset = UI.Inset(page)
+  inset:SetPoint("TOPLEFT", PAD, top - 46)
+  inset:SetPoint("BOTTOMRIGHT", -PAD, PAD)
   -- its size has to be set before the scroll box is, or its rows are never drawn
-  blackBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
-  blackBox:SetPoint("TOPLEFT", PAD, top - 46)
-  blackBox:SetPoint("BOTTOMRIGHT", -PAD - 14, PAD)
-  UI.ScrollList(page, blackBox, 22, function(row, item)
-    if not row.made then
-      row.made = true
-      row.name = UI.Text(row, "GameFontHighlight")
-      row.name:SetPoint("LEFT", 4, 0)
-      row.remove = UI.Button(row, 60, 18)
-      row.remove:SetPoint("RIGHT", -2, 0)
-      row.remove:SetText("Remove")
-      row.name:SetPoint("RIGHT", row.remove, "LEFT", -6, 0)
-      row.remove:SetScript("OnClick", function()
-        ns.db.blacklist[row.item.key] = nil
-        RefreshBlacklist()
-      end)
-    end
+  blackBox = CreateFrame("Frame", nil, inset, "WowScrollBoxList")
+  blackBox:SetPoint("TOPLEFT", 2, -2)
+  blackBox:SetPoint("BOTTOMRIGHT", -16, 2) -- the scroll bar is to the right of it
+  UI.ScrollList(inset, blackBox, 20, function(row, item)
+    if not row.made then CreateBlackRow(row) end
     row.item = item
     row.name:SetText(item.name)
+    local index = row.GetElementDataIndex and row:GetElementDataIndex()
+    row.stripe:SetShown(index ~= nil and index % 2 == 0)
   end)
-  blackEmpty = UI.Text(page, nil, "muted")
-  blackEmpty:SetPoint("TOPLEFT", PAD, top - 50)
-  blackEmpty:SetWidth(WIDTH - PAD * 2)
-  blackEmpty:SetWordWrap(true)
-  blackEmpty:SetText("Nobody. Type a name above, or right-click a request.")
+  blackEmpty = UI.Text(inset, nil, "muted")
+  blackEmpty:SetPoint("CENTER")
 end
 
 ---------------------------------------------------------------------------
@@ -249,7 +275,7 @@ local function CreatePage(parent)
   page:SetSize(WIDTH, HEIGHT)
   CreateAdvert(-8)
   CreateChecks(-166)
-  CreateBlacklist(-308)
+  CreateBlacklist(-332)
   -- the game puts links in its own chat box only, so ours listens in
   if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", InsertLink) end
   if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", InsertLink) end
@@ -262,6 +288,7 @@ local function PutPage(parent, x, y)
   page:SetPoint("TOPLEFT", x, y)
   page:Show()
   advert:SetText(ns.Advert.Text())
+  blackName:SetText("")
   Options.Refresh()
 end
 
