@@ -24,3 +24,4 @@ jobs:
         run: |
           python tests/run_tests.py
           python tests/test_window.py
+          python tests/test_combat.py

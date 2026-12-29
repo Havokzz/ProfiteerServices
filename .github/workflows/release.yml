@@ -31,6 +31,7 @@ jobs:
           pip install lupa
           python tests/run_tests.py
           python tests/test_window.py
+          python tests/test_combat.py
 
       # Release notes = this version's section of CHANGELOG.md ("## 1.0.1" for tag v1.0.1), not the whole file.
       # The section starts with its version heading, so the notes say which version they're for.
