@@ -13,7 +13,8 @@ local _, ns = ...
 local Orders = { list = {} }
 ns.Orders = Orders
 
-local EXPIRE = 300      -- seconds an order stays when you haven't invited them
+local EXPIRE = 180      -- seconds an order stays when you haven't invited them
+Orders.EXPIRE = EXPIRE
 local MAX_ORDERS = 50
 local dismissed = {}    -- [key .. label] = when you dismissed it, so the same post doesn't come straight back
 

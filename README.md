@@ -34,6 +34,7 @@ It works out of the box, with only a few settings. A short tutorial shows you ar
 - **Invite** is one click. Click a name to whisper, or right-click for more.
 - Just posted your advert? Short whispers like "inv" or "org pls" are listed too.
 - The list never moves under your mouse, so you can't invite the wrong person.
+- Requests disappear after a few minutes, unless they ask again. People you've invited stay until you remove them.
 
 ## Your advert
 

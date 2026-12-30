@@ -13,7 +13,6 @@ local UI, T = ns.UI, ns.Theme
 
 local WIDTH, HEIGHT = 440, 122
 local DELAY = 3    -- seconds after logging in
-local FRESH = 300  -- seconds a held request is still worth listing, the same as in the list
 
 local cover, mark, card
 local blocks = {}   -- the dark covers
@@ -87,6 +86,9 @@ local function Steps()
       .. "professions and choose which chat to watch.", function() return window.post, window.settings end },
     { "Your tips", "Gold a customer trades you is counted as a tip. History shows what you've earned and who "
       .. "hasn't paid yet.", function() return window.history end },
+    { "Keep it out of the way", "Minimize shrinks the window to a small icon that counts your requests, without the "
+      .. "sound. Click the icon to open the window again, or drag it somewhere else.",
+      function() return window.minimize end },
   }
   if #ns.Book.Unread() > 0 then
     list[#list + 1] = { "One thing to do now", "Open each of your profession windows once, so I can read which "
@@ -236,7 +238,7 @@ function Tutorial.Stop()
     for _, h in ipairs(late) do
       -- General and Yell say where someone is by where you are, so not if you've moved on
       local moved = (h.channel == "general" or h.channel == "yell") and h.zone ~= zone
-      if GetTime() - h.time < FRESH and not moved then
+      if GetTime() - h.time < ns.Orders.EXPIRE and not moved then
         ns.HandleChat(h.channel, h.msg, h.sender, h.guid, h.time)
       end
     end

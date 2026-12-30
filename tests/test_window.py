@@ -163,12 +163,17 @@ ns.Orders.Dismiss(L[1])
 say("Yell", "Zed Zee", "LF tailor", "guid-zed")
 is("same post stays dismissed", #L, 1)
 
--- invited customers stay, others expire
+-- requests go three minutes after they last asked, people you've invited stay
+for i = #L, 1, -1 do ns.Orders.Remove(L[i]) end
 say("Trade", "Kit Kat", "LF tailor", "guid-kit")
-ns.Orders.Invite(L[1])
-Game.Wait(301)
-is("only the invited one left", #L, 1)
-is("which one", L[1].name, "Kit Kat")
+Game.Wait(170); say("Trade", "Kit Kat", "LF tailor", "guid-kit")
+Game.Wait(170); is("asking again starts over", #L, 1)
+Game.Wait(15); is("then it goes", #L, 0)
+say("Trade", "Kit Kat", "LF tailor", "guid-kit"); ns.Orders.Dismiss(L[1])
+Game.Wait(170); say("Trade", "Kit Kat", "LF tailor", "guid-kit"); is("dismissed for three minutes", #L, 0)
+Game.Wait(15); say("Trade", "Kit Kat", "LF tailor", "guid-kit"); is("then back if they ask", #L, 1)
+ns.Orders.Invite(L[1]); say("Trade", "Zed Zee", "LF tailor " .. BAG, "guid-zed"); is("one more", #L, 2)
+Game.Wait(601); is("only the invited one left", #L == 1 and L[1].name, "Kit Kat")
 ns.Orders.Dismiss(L[1])
 is("empty text", ProfiteerServicesFrame:IsShown() and #Game.rows, 0)
 
@@ -783,10 +788,10 @@ is("window open", W:IsShown(), true); is("one made-up request", #Game.rows, 1)
 is("for something you do", Game.rows[1].want.text, "Blacksmith wanted")
 is("no sound", Game.sounds, 0)
 general("Bram Oak", "LF tailor", "guid-bram"); is("real ones wait", #L, 1)
-is("first step", card.count.text, "1 / 7"); is("no way back", card.back:IsEnabled(), false)
+is("first step", card.count.text, "1 / 8"); is("no way back", card.back:IsEnabled(), false)
 local seen = { card.title.text }
 card.next:Click(); seen[2] = card.title.text; is("back works", card.back:IsEnabled(), true)
-card.back:Click(); is("back to the first", card.count.text, "1 / 7")
+card.back:Click(); is("back to the first", card.count.text, "1 / 8")
 Tut.mark:Click(); is("the outlined part goes on too", card.title.text, "Whisper them")
 local dark = {}
 local function Dark()
@@ -794,15 +799,16 @@ local function Dark()
   for _, b in ipairs(Tut.blocks) do if b:IsShown() then n = n + 1 end end
   dark[#dark + 1] = n
 end
-for i = 3, 7 do
+for i = 3, 8 do
   is("outline on step " .. i - 1, Tut.mark:IsShown(), true); Dark()
   card.next:Click(); seen[i] = card.title.text
 end
 is("every step", table.concat(seen, ", "), "Requests show up here, Whisper them, Find out where they are, Invite them, "
-  .. "Post your advert, Your tips, One thing to do now")
+  .. "Post your advert, Your tips, Keep it out of the way, One thing to do now")
+is("window still full size", W.width, 440)
 is("says to open the windows", card.body.text:find("each of your profession windows once", 1, true) ~= nil, true)
 is("nothing to point at", Tut.mark:IsShown(), false); Dark()
-is("dark parts: name, look up, invite, then none", table.concat(dark, " "), "4 3 4 0 0 0")
+is("dark parts: name, look up, invite, then none", table.concat(dark, " "), "4 3 4 0 0 0 0")
 local label
 for _, f in ipairs(Game.frames) do if f.parent == card.next and f.text ~= "" then label = f.text end end
 is("ends with Done", label, "Done")
@@ -822,7 +828,8 @@ general("Ann Bee", "LF tailor", "guid-ann")
 W:Hide(); is("closing the window ends it", Tut.On(), false); is("and it stays closed for now", W:IsShown(), false)
 Game.Wait(1); is("only recent ones are listed", ns.Orders.Find("oldone"), nil)
 is("and Ann", ns.Orders.Find("annbee") ~= nil, true); is("which opens the window", W:IsShown(), true)
-SlashCmdList.PROFITEERSERVICES("tutorial"); card.skip:Click(); is("skipped", Tut.On(), false)
+W.minimize:Click(); SlashCmdList.PROFITEERSERVICES("tutorial"); is("opens fully if minimized", W.width, 440)
+card.skip:Click(); is("skipped", Tut.On(), false)
 is("skipping still says what to open", Game.chat[#Game.chat]:find("open your Blacksmithing, Tailoring", 1, true) ~= nil,
   true)
 SlashCmdList.PROFITEERSERVICES("tutorial"); SlashCmdList.PROFITEERSERVICES("demo")

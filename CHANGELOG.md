@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Requests disappear after 3 minutes instead of 5, unless they ask again. People you invited stay.
+- Enchant requests that don't say "enchanter" are listed too, such as "LF fiery weap" or "who has crusader?".
+- The tutorial shows the Minimize button.
+
 ## 1.2.0
 
 - You can add players to the blacklist by name and search it, in the settings. Or use `/pserv blacklist add <full name>`.

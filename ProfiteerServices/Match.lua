@@ -13,8 +13,8 @@
 --                      can make level 55 water }; nil for everyone else
 -- A recipe: { id, name, prof, item, enchant = true/nil, slot = "weapon", effect = "Crusader" }.
 --
--- The rules are strict on purpose: a line has to look clearly like an order. Missing a vague line is
--- fine; showing a wrong one isn't.
+-- The rules are strict on purpose: a line has to look clearly like an order. Enchants are looser (BareEnchant): those
+-- are shown when they're probably one.
 
 local _, ns = ...
 
@@ -53,7 +53,8 @@ end
 
 -- Tier words: "agility" alone mustn't match a line that says "greater agility".
 local TIER = Set({ "minor", "lesser", "greater", "superior", "major", "mighty", "excellent", "grand",
-                   "advanced", "living" })
+                   "advanced", "living", "inferior" })
+local GEAR_STAT, WEAPON = Set(ns.GEAR_STATS), Set(ns.WEAPON_WORDS)
 
 ---------------------------------------------------------------------------
 -- Text
@@ -147,48 +148,166 @@ end
 ---------------------------------------------------------------------------
 -- Recipes named in the text ("LF enchanter crusader", "need tailor runecloth bag")
 ---------------------------------------------------------------------------
--- the words a recipe is called by: an enchant's effect, otherwise its name
+-- the words a recipe is called by: an enchant's effect, otherwise its name. "Fiery Weapon" is just "fiery", as its
+-- slot is looked for by itself ("fiery weap", "fiery on my wep").
 local callWords = setmetatable({}, { __mode = "k" })
 local function CallWords(e)
   local w = callWords[e]
   if not w then
     w = Words(e.enchant and (e.effect or e.name) or e.name or "")
+    if e.enchant and #w > 1 and SLOT_OF_WORD[w[#w]] == e.slot then w[#w] = nil end
     callWords[e] = w
   end
   return w
 end
 
--- The recipe of this profession the line names, if exactly one fits best.
-function Match.RecipeInText(tokens, key, book)
-  local slotsSaid = {}
-  for _, t in ipairs(tokens) do
+-- The enchant slots a line mentions. The longer words may be a letter off ("wepon").
+local function SlotsSaid(tokens)
+  local said = {}
+  for i, t in ipairs(tokens) do
     local s = SLOT_OF_WORD[t]
-    if s then slotsSaid[s] = true end
+    if not s and #t >= 5 then
+      for word, slot in pairs(SLOT_OF_WORD) do
+        if #word >= 6 and OneOff(t, word) then s = slot break end
+      end
+    end
+    if WEAPON[t] and tokens[i - 1] == "my" then s = "weapon" end
+    if s then said[s] = true end
   end
-  local best, bestScore, tie = nil, 0, false
+  return said
+end
+
+-- Where an enchant's name appears with its words at most a letter off. Stats and "greater" have to be right, as they
+-- tell enchants apart.
+local function ClosePhrase(tokens, words)
+  for i = 1, #tokens - #words + 1 do
+    local ok = true
+    for j, w in ipairs(words) do
+      local t = tokens[i + j - 1]
+      if t ~= w and (#w < 5 or #t < 5 or TIER[w] or GEAR_STAT[w] or NOT_TYPO[t]
+        or not OneOff(t, w)) then ok = false break end
+    end
+    if ok and not TIER[tokens[i - 1] or ""] then return i end
+  end
+end
+
+-- The recipe of this profession the line names, if exactly one fits best, and where its name starts.
+-- With loose, a short name needs no slot, and when several fit it's the first of them, with a third result of true.
+function Match.RecipeInText(tokens, key, book, loose)
+  local slotsSaid = SlotsSaid(tokens)
+  local best, bestAt, bestScore, tie = nil, nil, 0, false
   for _, e in ipairs(book.list(key) or {}) do
     local words = CallWords(e)
     local n = #words
     local short = n == 0 or (n == 1 and #words[1] < (e.enchant and 6 or 7))
     local slotHit = e.enchant and e.slot and slotsSaid[e.slot] or false
+    -- weapon enchants go on two-handers too, but one made for them fits better
+    local slotFits = slotHit or (e.enchant and e.slot == "weapon" and slotsSaid["2h weapon"]) or false
     -- a short single-word name only counts with its slot said ("speed boots")
-    if n > 0 and (not short or slotHit) then
+    if n > 0 and (not short or slotFits or loose) then
       local at = HasPhrase(tokens, words, 1, true)
       -- skip "agility" inside "greater agility": a different enchant
       while at and at > 1 and TIER[tokens[at - 1]] do
         at = HasPhrase(tokens, words, at + 1, true)
       end
+      local score = n * 2 + (slotHit and 1 or 0)
+      -- with the slot said, it may be a letter off ("firey weap"), but the right spelling wins
+      if not at and slotFits then
+        at = ClosePhrase(tokens, words)
+        score = score - 1.5
+      end
       if at then
-        local score = n * 2 + (slotHit and 1 or 0)
         if score > bestScore then
-          best, bestScore, tie = e, score, false
+          best, bestAt, bestScore, tie = e, at, score, false
         elseif score == bestScore and e ~= best then
           tie = true
         end
       end
     end
   end
-  if best and not tie then return best end
+  if best and (loose or not tie) then return best, bestAt, tie end
+end
+
+-- An enchant asked for without saying "enchant": "LF fiery weap", "who has crusader?", "LF 9 str to bracers". These are
+-- shown when they're probably a request, about 80% sure. Not when it's as likely to be gear.
+local WANT = Set({ "lf", "wtb", "buying", "looking" })
+local WHO = Set({ "anyone", "anybody", "any1", "someone", "somebody", "who" })
+-- words between the asking and the enchant: "anyone that can do", "someone to put a"
+local BETWEEN = Set({ "do", "does", "put", "have", "has", "got", "can", "could", "that", "to", "get", "me", "my",
+                      "with", "give", "for", "a", "an", "the", "some", "here", "on" })
+local NOT_NEEDED = Set({ "you", "u", "dont", "they", "we", "he", "she", "didnt", "no" })
+local FORMULA = Set({ "formula", "formulas", "recipe", "recipes", "scroll", "scrolls" })
+local STAT, VAGUE, AFTER = Set(ns.STAT_WORDS), Set(ns.VAGUE_ENCHANTS), Set(ns.AFTER_ENCHANT)
+local ONTO = Set({ "to", "on", "onto", "for" })
+local NOT_STAT = Set({ "pot", "pots", "potion", "potions", "elixir", "elixirs", "flask", "flasks", "food", "scroll",
+                       "gear", "set", "buff", "buffs", "ring", "rings", "trinket", "gem", "gems", "oil" })
+
+local function Needs(tokens, i)
+  return tokens[i] and tokens[i]:find("^need") and not NOT_NEEDED[tokens[i - 1] or ""] or false
+end
+
+-- "9 str to bracers", "agi on cloak", "chest 4 stats": a stat with its slot, and a sign it's not gear. Returns
+-- whether it is one, and whether it came with a number.
+local function StatRequest(tokens)
+  local lf, wtb = false, false
+  for i, t in ipairs(tokens) do
+    local can = WHO[t] and (tokens[i + 1] == "do" or tokens[i + 1] == "can")
+    lf = lf or t == "lf" or t == "looking" or can or Needs(tokens, i)
+    wtb = wtb or t == "wtb" or t == "buying"
+  end
+  if not (lf or wtb) then return false end
+  for i, t in ipairs(tokens) do
+    local digits, stat = t:match("^(%d+)(%a+)$")
+    local number = digits ~= nil or (tokens[i - 1] or ""):find("^%d+$") ~= nil
+      or (tokens[i - 1] == "all" and (tokens[i - 2] or ""):find("^%d+$") ~= nil)
+    if STAT[stat or t] and not NOT_STAT[tokens[i + 1] or ""] then
+      local onto = false
+      for j = i + 1, math.min(i + 5, #tokens) do
+        onto = onto or ONTO[tokens[j]] or false
+        if SLOT_OF_WORD[tokens[j]] and (onto or (number and lf)) then return true, number end
+      end
+      for j = math.max(1, i - 4), i - 1 do
+        if number and lf and SLOT_OF_WORD[tokens[j]] then return true, true end
+      end
+    end
+  end
+  return false
+end
+
+-- Returns whether it's a request, and the enchant if it's clear which one.
+local function BareEnchant(tokens, book)
+  if not (book.has("enchanting") and book.scanned("enchanting")) then return false end
+  for _, t in ipairs(tokens) do
+    if FORMULA[t] then return false end
+  end
+  local e, at, several = Match.RecipeInText(tokens, "enchanting", book, true)
+  if e and e.enchant then
+    -- special: gear isn't called this. "Greater agility" counts, but needs its slot, as elixirs are called that.
+    local special, vague, stat = false, false, true
+    for _, w in ipairs(CallWords(e)) do
+      special = special or not GEAR_STAT[w]
+      vague = vague or VAGUE[w]
+      stat = stat and (TIER[w] or GEAR_STAT[w])
+    end
+    vague = vague or stat
+    -- what the asking word right before it is
+    local i = at - 1
+    while tokens[i] and (BETWEEN[tokens[i]] or tokens[i]:find("^%d+$")) do i = i - 1 end
+    local asked = WANT[tokens[i] or ""] or WHO[tokens[i] or ""] or Needs(tokens, i)
+    local slots, want = SlotsSaid(tokens), false
+    for _, t in ipairs(tokens) do want = want or WANT[t] end
+    if special and (slots[e.slot] or (e.slot == "weapon" and slots["2h weapon"])) then
+      if asked or want then return true, not several and e or nil end
+    elseif special and asked and not vague then
+      local after = tokens[at + #CallWords(e)]
+      if not after or several or AFTER[after] or after:find("^%d") then return true, not several and e or nil end
+    end
+    if not special then
+      local yes, number = StatRequest(tokens)
+      return yes, yes and not number and not several and slots[e.slot] and e or nil
+    end
+  end
+  return (StatRequest(tokens))
 end
 
 ---------------------------------------------------------------------------
@@ -622,6 +741,15 @@ local function Classify(msg, book, reply)
   for i = 1, n do
     if NOT_ORDER[tokens[i]] and not LevelGiven(tokens, i) then
       return nil, "learning the profession (" .. tokens[i] .. ")", forYou
+    end
+  end
+
+  if #named == 0 and not made and not reply then
+    local asked, recipe = BareEnchant(tokens, book)
+    if asked then
+      local prof = ns.PROF_BY_KEY.enchanting
+      local label = recipe and (prof.name .. ": " .. Match.RecipeLabel(recipe)) or prof.noun .. " wanted"
+      return { prof = prof.key, kind = recipe and "named" or "generic", recipe = recipe, label = label }, nil, true
     end
   end
 

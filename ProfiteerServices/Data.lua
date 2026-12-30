@@ -211,14 +211,35 @@ ns.TYPO_WORDS = { "portal", "portals", "teleport", "orgrimmar", "undercity", "th
                   "engineer", "engineers", "engineering", "jewelcrafter", "jewelcrafters", "jewelcrafting",
                   "inscription" }
 -- real words that are one letter off
-ns.NOT_TYPOS = { "enchanted", "postal" }
+ns.NOT_TYPOS = { "enchanted", "postal", "steed" }
 
 -- shown on rows like a profession, but not a profession the game lists
 ns.PROF_BY_KEY.mage = { key = "mage", name = "Mage", noun = "Mage", icon = "Interface\\Icons\\INV_Staff_13" }
 
 ---------------------------------------------------------------------------
--- Enchant slots, only to tell enchants with the same effect apart
--- ("LF enchanter agility cloak" vs "Enchant Bracer - Agility")
+-- Enchants asked for without saying "enchant": "LF fiery weap", "LF 9 str to bracers"
+---------------------------------------------------------------------------
+-- enchants called only by these are gear too when nobody says "enchant": "WTB agility boots"
+ns.GEAR_STATS = { "agility", "strength", "stamina", "intellect", "spirit", "stats", "health", "mana", "defense",
+                  "armor", "protection", "absorption", "resistance", "fire", "frost", "shadow", "nature", "arcane",
+                  "holy", "healing", "spell", "power", "damage", "haste" }
+ns.STAT_WORDS = { "agility", "agi", "strength", "str", "stamina", "stam", "sta", "intellect", "int", "intell",
+                  "spirit", "spi", "stats", "health", "hp", "mana", "defense", "resistance", "resist", "healing",
+                  "spellpower", "sp", "armor" }
+-- enchants called by these need their slot said: "LF skinning" isn't one
+ns.VAGUE_ENCHANTS = { "speed", "stealth", "skinning", "mining", "herbalism", "fishing", "riding", "skill" }
+-- after an enchant without its slot, these show the name is over: "LF fiery pst", but not "WTB fiery core"
+ns.AFTER_ENCHANT = { "pst", "psst", "pm", "whisper", "w", "have", "got", "with", "mats", "my", "your", "in", "at",
+                     "near", "please", "pls", "plz", "can", "will", "tip", "tips", "tipping", "paying", "on", "for",
+                     "to", "and", "or", "if", "now", "asap", "anyone", "someone", "inv", "invite", "me", "i", "ill",
+                     "im", "also", "ty", "thx", "thanks", "enchanted", "tb", "thunder", "org", "ogr", "orgrimmar",
+                     "uc", "undercity", "sw", "stormwind", "ironforge", "darn", "darnassus" }
+-- "on my sword" is a weapon, but "fiery war axe" isn't an enchant
+ns.WEAPON_WORDS = { "sword", "axe", "mace", "dagger", "daggers", "fist", "polearm", "spear", "hammer" }
+
+---------------------------------------------------------------------------
+-- Enchant slots, to tell enchants with the same effect apart ("LF enchanter agility cloak" vs "Enchant Bracer -
+-- Agility"), and as a sign that an enchant is meant
 ---------------------------------------------------------------------------
 ns.SLOT_WORDS = {
   ["weapon"] = { "weapon", "wep", "weap", "wpn", "1h", "mh" },

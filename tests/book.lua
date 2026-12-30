@@ -6,6 +6,7 @@ local recipes = {
   enchanting = {
     { id = 20034, name = "Enchant Weapon - Crusader" },
     { id = 1230001, name = "Enchant Weapon - Grand Crusader" },
+    { id = 13898, name = "Enchant Weapon - Fiery Weapon" },
     { id = 20015, name = "Enchant Cloak - Agility" },
     { id = 1230002, name = "Enchant Bracer - Agility" },
     { id = 23800, name = "Enchant Weapon - Agility" },
